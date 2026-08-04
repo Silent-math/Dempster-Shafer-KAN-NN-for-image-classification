@@ -9,7 +9,6 @@ with the unnormalized Dempster rule.
 
 import torch
 import torch.nn as nn
-import numpy as np
 
 
 class Distance_layer(nn.Module):
@@ -161,30 +160,19 @@ class Dempster_Shafer_module(nn.Module):
         return mass_normalized
 
 
-def tile(a, dim, n_tile, device):
-    init_dim = a.size(dim)
-    repeat_idx = [1] * a.dim()
-    repeat_idx[dim] = n_tile
-    a = a.repeat(*(repeat_idx))
-    order_index = torch.LongTensor(np.concatenate([init_dim * np.arange(n_tile) + i for i in range(init_dim)])).to(device)
-    return torch.index_select(a, dim, order_index)
-
-
 class DM(nn.Module):
     """Expected utility layer for precise decisions (Tong's DM layer).
 
     out_j = m({w_j}) + (1 - nu) * m(Omega). The utility of choosing class j is
     1 if the true class is j and (1 - nu) under total ignorance, so nu acts as
-    a pessimism index. The Omega column is dropped from the output.
+    a pessimism index. The Omega column is dropped from the output. Since the
+    same amount is added to every class, the layer never changes the argmax,
+    it only rescales the loss.
     """
-    def __init__(self, num_class, nu=0.9, device=torch.device('cuda')):
+    def __init__(self, num_class, nu=0.9):
         super(DM, self).__init__()
         self.nu = nu
         self.num_class = num_class
-        self.device = device
 
     def forward(self, inputs):
-        upper = torch.unsqueeze((1 - self.nu) * inputs[..., -1], -1)
-        upper = tile(upper, dim=-1, n_tile=self.num_class + 1, device=self.device)
-        outputs = (inputs + upper)[..., :-1]
-        return outputs
+        return inputs[..., :-1] + (1 - self.nu) * inputs[..., -1:]

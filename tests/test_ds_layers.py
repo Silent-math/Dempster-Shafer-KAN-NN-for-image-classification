@@ -166,7 +166,7 @@ def test_full_module_backward():
 
 
 def test_dm_layer_adds_discounted_ignorance():
-    dm = DM(num_class=CLASSES, nu=0.9, device=torch.device('cpu'))
+    dm = DM(num_class=CLASSES, nu=0.9)
     mass = torch.rand(BATCH, CLASSES + 1)
     mass = mass / mass.sum(dim=-1, keepdim=True)
     out = dm(mass)
