@@ -42,6 +42,19 @@ def test_distance_layer_shape_and_values():
     assert torch.allclose(d2[0, 3], expected, atol=1e-5)
 
 
+def test_distance_layer_matches_loop_version():
+    # The vectorized expansion must give the same result as the original
+    # per prototype loop
+    layer = Distance_layer(n_prototypes=PROTOTYPES, n_feature_maps=FEATURES)
+    x = torch.randn(BATCH, FEATURES)
+    d2 = layer(x)
+    expected = torch.stack(
+        [torch.sum((x - layer.w[i]) ** 2, dim=-1) for i in range(PROTOTYPES)],
+        dim=-1,
+    )
+    assert torch.allclose(d2, expected, atol=1e-4)
+
+
 def test_activation_layer_range():
     layer = DistanceActivation_layer(n_prototypes=PROTOTYPES)
     d2 = torch.rand(BATCH, PROTOTYPES) * 10

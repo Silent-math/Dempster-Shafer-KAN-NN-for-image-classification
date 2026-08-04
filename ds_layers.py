@@ -24,14 +24,14 @@ class Distance_layer(nn.Module):
         self.n_prototypes = n_prototypes
 
     def forward(self, inputs):
-        for i in range(self.n_prototypes):
-            un_mass_i = (self.w[i, :] - inputs) ** 2
-            un_mass_i = torch.sum(un_mass_i, dim=-1, keepdim=True)
-            if i == 0:
-                un_mass = un_mass_i
-            else:
-                un_mass = torch.cat([un_mass, un_mass_i], -1)
-        return un_mass
+        # ||x - w||^2 = ||x||^2 + ||w||^2 - 2 x.w, computed for all prototypes
+        # at once. The clamp removes small negatives from cancellation.
+        d2 = (
+            inputs.pow(2).sum(dim=-1, keepdim=True)
+            + self.w.pow(2).sum(dim=-1)
+            - 2.0 * inputs @ self.w.t()
+        )
+        return d2.clamp_min(0)
 
 
 class DistanceActivation_layer(nn.Module):
