@@ -117,6 +117,14 @@ class Dempster_layer(nn.Module):
             combine3 = torch.mul(omega1, m2)
             combine1_2 = combine1 + combine2
             combine2_3 = combine1_2 + combine3
+            # The three products above put omega1*omega2 into the Omega column
+            # three times (m1*m2, m1*omega2 and omega1*m2 all contain it), so
+            # the column is rebuilt with the correct single product
+            omega_next = omega1 * omega2
+            combine2_3 = torch.cat([combine2_3[..., :-1], omega_next], -1)
+            # Renormalizing at every step only rescales the mass function; the
+            # combination is linear in each argument, so the final normalized
+            # result is unchanged and the products cannot underflow
             combine2_3 = combine2_3 / torch.sum(combine2_3, dim=-1, keepdim=True)
             m1 = combine2_3
             omega1 = torch.unsqueeze(combine2_3[..., -1], -1)

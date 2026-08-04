@@ -70,6 +70,51 @@ def test_omega_layer_completes_the_mass():
     assert torch.allclose(mass.sum(dim=-1), torch.ones(BATCH, PROTOTYPES), atol=1e-5)
 
 
+def test_dempster_combination_two_masses_by_hand():
+    # Two prototypes, two classes. With m1 = (0.3, 0.2 | 0.5) and
+    # m2 = (0.1, 0.6 | 0.3) the unnormalized conjunctive rule gives
+    # mu({w1}) = 0.3*0.1 + 0.3*0.3 + 0.5*0.1 = 0.17
+    # mu({w2}) = 0.2*0.6 + 0.2*0.3 + 0.5*0.6 = 0.48
+    # mu(Omega) = 0.5*0.3 = 0.15
+    # and after normalizing by 0.80: (0.2125, 0.6, 0.1875)
+    layer = Dempster_layer(n_prototypes=2, num_class=2)
+    masses = torch.tensor([[[0.3, 0.2, 0.5], [0.1, 0.6, 0.3]]])
+    combined = layer(masses)
+    expected = torch.tensor([[0.2125, 0.6, 0.1875]])
+    assert torch.allclose(combined, expected, atol=1e-6)
+
+
+def closed_form_combination(masses):
+    """Reference implementation of the conjunctive rule for singleton + Omega
+    mass functions: mu(Omega) = prod_i m_i(Omega) and
+    mu({w_j}) = prod_i (m_i({w_j}) + m_i(Omega)) - prod_i m_i(Omega),
+    normalized at the end. masses has shape (batch, n_prototypes, classes + 1).
+    """
+    singletons = masses[..., :-1].double()
+    omega = masses[..., -1:].double()
+    prod_all = torch.prod(singletons + omega, dim=-2)
+    prod_omega = torch.prod(omega, dim=-2)
+    mu = torch.cat([prod_all - prod_omega, prod_omega], dim=-1)
+    return (mu / mu.sum(dim=-1, keepdim=True)).float()
+
+
+def test_dempster_layer_matches_closed_form():
+    layer = Dempster_layer(n_prototypes=PROTOTYPES, num_class=CLASSES)
+    si = torch.rand(BATCH, PROTOTYPES) * 0.9
+    masses = Omega_layer(PROTOTYPES, CLASSES)(Belief_layer(PROTOTYPES, CLASSES)(si))
+    combined = layer(masses)
+    expected = closed_form_combination(masses)
+    assert torch.allclose(combined, expected, atol=1e-5)
+
+
+def test_dempster_layer_is_order_invariant():
+    layer = Dempster_layer(n_prototypes=PROTOTYPES, num_class=CLASSES)
+    si = torch.rand(BATCH, PROTOTYPES) * 0.9
+    masses = Omega_layer(PROTOTYPES, CLASSES)(Belief_layer(PROTOTYPES, CLASSES)(si))
+    permuted = masses[:, torch.randperm(PROTOTYPES), :]
+    assert torch.allclose(layer(masses), layer(permuted), atol=1e-5)
+
+
 def test_dempster_layer_output_is_normalized():
     layer = Dempster_layer(n_prototypes=PROTOTYPES, num_class=CLASSES)
     si = torch.rand(BATCH, PROTOTYPES) * 0.9
