@@ -1,0 +1,4 @@
+score,auroc,id_mean,ood_mean
+EKAN m(Omega),0.88221198,0.0002845769,0.0005603724
+EfficientNetDS m(Omega),0.99973648,0.0002949326,0.022800412
+EfficientNetKAN 1-maxprob,0.968303345,0.02523418,0.37679178

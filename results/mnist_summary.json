@@ -1,0 +1,16 @@
+{
+  "dataset": "mnist",
+  "seeds": [
+    42
+  ],
+  "smoke_test": false,
+  "accuracy": {
+    "MLP": "0.9783",
+    "CNN": "0.9948",
+    "MLPKAN": "0.9825",
+    "CNNKAN": "0.9944",
+    "EfficientNetKAN": "0.9745",
+    "EfficientNetDS": "0.8805",
+    "EKAN": "0.9738"
+  }
+}
