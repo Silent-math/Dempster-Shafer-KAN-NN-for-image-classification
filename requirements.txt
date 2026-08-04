@@ -1,0 +1,15 @@
+# Core dependencies. For an RTX 5070 (Blackwell) install torch/torchvision from
+# the CUDA 13.0 index first, then the rest:
+#
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+#   pip install -r requirements.txt
+#
+torch>=2.7
+torchvision>=0.22
+numpy
+pandas
+matplotlib
+seaborn
+scikit-learn
+tqdm
+jupyter

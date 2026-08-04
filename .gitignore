@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local reference PDFs (thesis and notes) kept next to the code
+/*.pdf
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datasets and model weights
+data/
+checkpoints/
+*.pth
+
+# Results are committed manually after a full run
+results/figures/
+results/*.csv
+results/*.json
+
+# LaTeX build files
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.pdf
+paper/*.synctex.gz
+
+# OS
+.DS_Store
+Thumbs.db
