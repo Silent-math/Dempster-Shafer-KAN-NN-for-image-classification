@@ -53,10 +53,6 @@ class DistanceActivation_layer(nn.Module):
         gamma = torch.square(self.eta.weight)
         alpha = torch.sigmoid(self.xi.weight)
         si = torch.exp(-gamma * inputs) * alpha
-        # Per sample normalization by the largest support, inherited from
-        # Tong's reference implementation
-        max_val, _ = torch.max(si, dim=-1, keepdim=True)
-        si = si / (max_val + 0.0001)
         return si
 
 

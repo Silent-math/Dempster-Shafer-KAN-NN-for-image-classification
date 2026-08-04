@@ -48,7 +48,16 @@ def test_activation_layer_range():
     si = layer(d2)
     assert si.shape == (BATCH, PROTOTYPES)
     assert torch.all(si >= 0)
-    assert torch.all(si <= 1.0 + 1e-5)
+    assert torch.all(si < 1.0)
+
+
+def test_activation_layer_matches_equation():
+    # si = sigmoid(xi) * exp(-eta^2 * d^2), thesis equation 2 in section 3.1
+    layer = DistanceActivation_layer(n_prototypes=PROTOTYPES, init_alpha=0.3, init_gamma=0.2)
+    d2 = torch.rand(BATCH, PROTOTYPES) * 10
+    si = layer(d2)
+    expected = torch.sigmoid(torch.tensor(0.3)) * torch.exp(-0.2 ** 2 * d2)
+    assert torch.allclose(si, expected, atol=1e-6)
 
 
 def test_belief_layer_masses_sum_to_support():
