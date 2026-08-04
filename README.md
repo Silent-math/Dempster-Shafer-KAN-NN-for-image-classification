@@ -15,20 +15,32 @@ The model under study (E-KAN) chains three components:
 It is benchmarked on MNIST and CIFAR-10 against MLP/CNN baselines, KAN variants
 of those baselines, and two ablations of the full model (backbone + KAN only,
 backbone + DS only). On top of accuracy, the notebooks evaluate what the
-ignorance mass provides: accuracy-rejection curves, calibration and out of
-distribution detection.
+evidential output provides: accuracy-rejection curves, calibration, out of
+distribution detection with the ignorance mass and with the conjunctive
+conflict, and set valued predictions (the model answers with a set of
+classes when unsure) under an expected utility rule that is also applied to
+the softmax baselines for a fair comparison.
 
 ## Repository layout
 
 ```
-ds_layers.py                 Evidential (Dempster-Shafer) layers, fixed and tested
-efficient_kan/               Vendored efficient-kan implementation (MIT, see file header)
-mnist_experiments.ipynb      Full MNIST pipeline, end to end
-cifar10_experiments.ipynb    Full CIFAR-10 pipeline, end to end
-tests/test_ds_layers.py      Unit tests for the DS layers
-docs/RUNNING_EXPERIMENTS.md  Setup, usage, runtimes and the post run checklist
-docs/CHANGES_FROM_THESIS.md  Every deviation from the thesis code, with reasons
-paper/main.tex               Paper draft with the corrected math and TODO result tables
+ds_layers.py                    Evidential (Dempster-Shafer) layers, fixed and tested,
+                                with a closed form log domain combination that also
+                                returns the conflict
+ds_uncertainty.py               Uncertainty measures and set valued decisions on
+                                mass functions (and on softmax outputs, for comparison)
+efficient_kan/                  Vendored efficient-kan implementation (MIT, see file header)
+mnist_experiments.ipynb         Full MNIST training pipeline, end to end
+cifar10_experiments.ipynb       Full CIFAR-10 training pipeline, end to end
+set_valued_predictions.ipynb    Analysis of the trained checkpoints: mass anatomy,
+                                ignorance vs conflict for OOD, set valued prediction
+evidential_head_ablation.ipynb  Retrains the evidential heads on cached features:
+                                prototype count, loss and initialization, plus an
+                                evidential CNN-KAN trained from scratch
+tests/                          Unit tests for the DS layers and the decision rules
+docs/RUNNING_EXPERIMENTS.md     Setup, usage, runtimes and the post run checklist
+docs/CHANGES_FROM_THESIS.md     Every deviation from the thesis code, with reasons
+paper/main.tex                  Paper draft with the corrected math and current tables
 ```
 
 ## Quick start
@@ -39,17 +51,31 @@ source .venv/bin/activate
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 pip install -r requirements.txt
 python tests/test_ds_layers.py
+python tests/test_ds_uncertainty.py
 ```
 
-Then run either notebook top to bottom with Jupyter. Set `EKAN_SMOKE=1` first
-to verify the environment on a tiny subset (a few minutes), unset it for the
-real runs. Datasets download automatically into `./data`. Full instructions
-and the checklist to validate a run are in `docs/RUNNING_EXPERIMENTS.md`.
+Then run either training notebook top to bottom with Jupyter. Set
+`EKAN_SMOKE=1` first to verify the environment on a tiny subset (a few
+minutes), unset it for the real runs. Datasets download automatically into
+`./data`. The two analysis notebooks need the checkpoints a training run
+leaves in `checkpoints/`; they cache the frozen backbone features under
+`data/features/` and run in minutes. Full instructions and the checklist to
+validate a run are in `docs/RUNNING_EXPERIMENTS.md`.
 
 The original thesis notebooks selected models on the test set, trained the
 transfer heads with a broken learning rate schedule and carried a few
 preprocessing bugs, so the numbers produced here supersede the thesis tables.
 The complete list of fixes is in `docs/CHANGES_FROM_THESIS.md`.
+
+Two findings from the analysis notebooks are worth knowing before reading
+the code. With 200 prototypes the combined ignorance mass is a product of
+200 factors below one, so it collapses to around 1e-4 regardless of the
+data; the levers that keep it alive (fewer prototypes, a quadratic loss,
+class aware initialization) are measured in `evidential_head_ablation.ipynb`.
+And the ignorance mass and the conjunctive conflict detect different kinds
+of unfamiliar inputs: far-from-all-prototypes versus between-classes. The
+trained KAN transformer converts the first kind into the second, which is
+why both signals are worth logging (`set_valued_predictions.ipynb`).
 
 ## Credits
 

@@ -22,21 +22,42 @@ Run the unit tests once after installing:
 
 ```bash
 python tests/test_ds_layers.py
+python tests/test_ds_uncertainty.py
 ```
 
 ## What each notebook does
 
-Both notebooks are self contained and follow the same structure. They do not
-import experiment code from elsewhere; only the DS layers (`ds_layers.py`)
-and the vendored KAN (`efficient_kan/`) are shared modules.
+The two training notebooks are self contained and follow the same structure.
+They do not import experiment code from elsewhere; only the DS layers
+(`ds_layers.py`), the decision utilities (`ds_uncertainty.py`) and the
+vendored KAN (`efficient_kan/`) are shared modules.
 
 * `mnist_experiments.ipynb`: the seven MNIST models (MLP, CNN, MLPKAN,
   CNNKAN at 28x28, and EfficientNetKAN, Evidential EfficientNet, E-KAN on the
-  frozen backbone at 224x224), trained over 5 seeds with a validation split,
+  frozen backbone at 224x224), trained per seed with a validation split,
   then the uncertainty analysis: accuracy-rejection curves, calibration and
   OOD detection against FashionMNIST.
 * `cifar10_experiments.ipynb`: same suite on CIFAR-10, with MNIST as the OOD
   set.
+
+The two analysis notebooks run after a training pass and read its
+checkpoints. Both cache the frozen backbone features under `data/features/`
+on first use (a few seconds per dataset on the 5070), so reruns are fast.
+
+* `set_valued_predictions.ipynb`: no training. Rebuilds the transfer heads
+  from the checkpoints, verifies their accuracies against the recorded CSVs,
+  then analyzes the mass functions: why m(Omega) collapses with 200
+  prototypes, the conflict the renormalization discards, an extended OOD
+  score comparison, and set valued predictions (coverage, set size, u65/u80)
+  for the evidential and softmax models under the same expected utility
+  rule. Writes `results/*_ood_extended.csv` and `results/*_setvalued.csv`.
+  Runs in a couple of minutes.
+* `evidential_head_ablation.ipynb`: retrains DS and KAN+DS heads on the
+  cached features over a grid of prototype counts, losses and
+  initializations, three seeds each, plus an evidential CNN-KAN trained
+  from scratch on the raw images. Writes `results/*_head_ablation.csv` and
+  `results/evidential_cnnkan_scratch.csv`. About half an hour on the 5070,
+  dominated by the CIFAR-10 KAN heads.
 
 Each notebook writes:
 
