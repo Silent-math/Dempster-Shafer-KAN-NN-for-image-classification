@@ -1,0 +1,267 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[round]{natbib}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+
+% Draft helpers
+\newcommand{\todo}[1]{\textbf{[TODO: #1]}}
+\newcommand{\masset}[1]{m(\{#1\})}
+
+\title{Evidential Image Classification with Kolmogorov--Arnold Networks
+on Frozen Pretrained Backbones}
+\author{Rodrigo Pizarro Alegr\'ia \and Alejandro Veloz}
+\date{Draft, \todo{date}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study E-KAN, an image classifier that combines a frozen ImageNet
+pretrained EfficientNet-B0 feature extractor, a Kolmogorov--Arnold Network
+(KAN) acting as a trainable feature transformer, and a prototype based
+evidential layer in the sense of Dempster--Shafer theory that outputs a mass
+function over the classes plus an explicit ignorance mass. The evidential
+head makes the uncertainty of each prediction a first class output rather
+than a byproduct of a softmax. On MNIST and CIFAR-10, E-KAN and its two
+ablations (KAN head only, evidential head only) are compared against MLP and
+CNN baselines trained from scratch, under a protocol with validation based
+model selection and multiple seeds. Beyond accuracy, we evaluate what the
+ignorance mass buys: accuracy--rejection curves, calibration, and out of
+distribution detection. \todo{one sentence with the headline numbers}
+\end{abstract}
+
+\section{Introduction}
+
+Transfer learning with frozen backbones is the cheapest practical recipe for
+image classification: a pretrained network maps images to features and only
+a small head is trained. This paper asks what that head should be when the
+application needs calibrated uncertainty, and evaluates a combination of two
+recent ideas: Kolmogorov--Arnold Networks \citep{liu2024kan}, which replace
+fixed activations by trainable splines, and evidential neural network layers
+\citep{denoeux2000neural, tong2021evidential}, which output belief masses
+including an explicit ignorance term $m(\Omega)$.
+
+Contributions:
+\begin{enumerate}
+  \item E-KAN, a head that chains a KAN feature transformer with a
+        Dempster--Shafer classification module on a frozen backbone, and its
+        systematic comparison against from scratch baselines and both single
+        component ablations on MNIST and CIFAR-10.
+  \item An uncertainty evaluation of the evidential output: rejection
+        curves, expected calibration error and out of distribution detection
+        driven by $m(\Omega)$.
+  \item A corrected and tested open implementation of the prototype based
+        evidential layers, including a closed form of the combination step
+        used to verify the code.
+\end{enumerate}
+
+This work extends the first author's Ingenier\'ia Civil Matem\'atica degree
+thesis at UTFSM. All experiments were rerun under a corrected protocol; the
+code, seeds and per run results are released with the paper.
+
+\section{Background}
+
+\subsection{Dempster--Shafer theory}
+
+Evidence theory \citep{dempster1967upper, shafer1976mathematical} works with
+degrees of belief assigned to sets of hypotheses. Let
+$\Omega = \{\omega_1, \dots, \omega_M\}$ be the frame of discernment. A
+mass function $m : 2^\Omega \to [0,1]$ satisfies $m(\emptyset) = 0$ and
+$\sum_{A \subseteq \Omega} m(A) = 1$. Belief and plausibility are
+$\mathrm{Bel}(A) = \sum_{\emptyset \neq E \subseteq A} m(E)$ and
+$\mathrm{Pl}(A) = \sum_{E \cap A \neq \emptyset} m(E)$. Two mass functions
+$m_1, m_2$ combine by Dempster's rule; we use the unnormalized conjunctive
+form \citep{smets1994transferable}
+\begin{equation}
+  (m_1 \cap m_2)(A) = \sum_{B \cap C = A} m_1(B)\, m_2(C),
+  \label{eq:conjunctive}
+\end{equation}
+followed by a single normalization at the end of the pipeline. For decisions,
+the pignistic transform distributes the ignorance uniformly,
+$\mathrm{BetP}(\omega_j) = \sum_{A \ni \omega_j} m(A) / |A|$
+\citep{smets1994transferable}.
+
+\subsection{Prototype based evidential classifier}
+
+Following \citet{denoeux2000neural} in the layered form of
+\citet{tong2021evidential}, the module holds $n$ trainable prototypes
+$p_i \in \mathbb{R}^P$. For an input feature vector $x \in \mathbb{R}^P$:
+\begin{align}
+  d_i^2 &= \lVert x - p_i \rVert^2, \\
+  s_i &= \tau_i \exp\!\big(-\eta_i^2\, d_i^2\big),
+  \qquad \tau_i = \sigma(\xi_i) \in (0,1),
+  \label{eq:support} \\
+  m_i(\{\omega_j\}) &= h_{ij}\, s_i, \qquad
+  h_{ij} = \frac{(\beta_{ij})^2}{\sum_{k=1}^{M} (\beta_{ik})^2}, \qquad
+  m_i(\Omega) = 1 - s_i,
+  \label{eq:masses}
+\end{align}
+with $\eta_i$, $\xi_i$ and $\beta_{ij}$ trainable. Each prototype therefore
+emits a simple mass function whose focal elements are the singletons and
+$\Omega$. The $n$ mass functions are combined with
+Eq.~\eqref{eq:conjunctive}. Because all focal elements are singletons or
+$\Omega$, the combination has the closed form
+\begin{equation}
+  \mu(\Omega) = \prod_{i=1}^{n} m_i(\Omega), \qquad
+  \mu(\{\omega_j\}) = \prod_{i=1}^{n}
+     \big( m_i(\{\omega_j\}) + m_i(\Omega) \big) - \mu(\Omega),
+  \label{eq:closedform}
+\end{equation}
+and the output mass function is $\mu$ normalized to sum to one. The
+implementation combines iteratively with a renormalization after every step,
+which only rescales the mass function (the combination is linear in each
+argument) and prevents numerical underflow; Eq.~\eqref{eq:closedform} is
+used as an independent oracle in the unit tests. Prototypes are initialized
+from feature vectors of the first training batches, the cheap version of the
+k-means initialization of \citet{denoeux2000neural}.
+
+For a precise decision we use the expected utility layer of
+\citet{tong2021evidential}: with pessimism index $\nu \in [0,1]$,
+\begin{equation}
+  u_j = \masset{\omega_j} + (1 - \nu)\, m(\Omega).
+  \label{eq:dm}
+\end{equation}
+Since the same quantity is added to every class, the decision equals the
+maximum mass class; for $M$ classes and $\nu = 1 - 1/M$ the scores coincide
+with the pignistic probabilities. Training minimizes the negative log
+likelihood of the normalized utilities.
+
+\subsection{Kolmogorov--Arnold Networks}
+
+A KAN layer \citep{liu2024kan} replaces each scalar weight by a trainable
+univariate function: $x_{l+1,j} = \sum_i \phi_{l,j,i}(x_{l,i})$, with each
+$\phi$ parametrized as a SiLU base term plus a B-spline expansion,
+$\phi(x) = w_b\,\mathrm{silu}(x) + w_s \sum_i c_i B_{i,k}(x)$. We use the
+efficient-kan reformulation \citep{blealtan2024efficientkan}, which expands
+the input on the spline bases once and reduces the layer to two matrix
+multiplications, with grid size 5, spline order 3 and grid range $[-1, 1]$.
+Because the grid is fixed, features are passed through a LayerNorm before
+the KAN so that the bulk of the input distribution falls inside the grid;
+without it most backbone activations concentrate in a narrow band and the
+largest ones leave the grid entirely, where only the SiLU path is active.
+
+\section{E-KAN}
+
+The full model is
+\begin{equation}
+  x \xrightarrow{\;\text{EfficientNet-B0 (frozen)}\;} z \in \mathbb{R}^{1280}
+  \xrightarrow{\;\text{LayerNorm + KAN}\;} z' \in \mathbb{R}^{P}
+  \xrightarrow{\;\text{DS module}\;} m \in \Delta^{M+1}
+  \xrightarrow{\;\text{utility (Eq.~\ref{eq:dm})}\;} u \in \mathbb{R}^{M}.
+\end{equation}
+The backbone \citep{tan2019efficientnet} is pretrained on ImageNet
+\citep{deng2009imagenet} and completely frozen: parameters do not receive
+gradients and the network stays in evaluation mode, so batch normalization
+statistics and dropout are inert. The two ablations remove one component
+each: EfficientNetKAN keeps LayerNorm + KAN with a linear class output and a
+softmax cross entropy loss; Evidential EfficientNet applies the DS module
+directly to the 1280 dimensional features.
+
+\section{Experimental setup}
+
+\paragraph{Datasets.} MNIST \citep{lecun1998mnist} and CIFAR-10
+\citep{krizhevsky2009learning}. 10\% of the training set, fixed across
+seeds, is held out for model selection; the official test sets are evaluated
+once per run. Transfer pipelines resize to $224^2$ and normalize with
+ImageNet statistics (MNIST is replicated to three channels); baselines train
+at native resolution with their dataset statistics. Augmentation: small
+rotations for MNIST, crop plus horizontal flip for CIFAR-10 transfer, and
+the thesis baseline augmentation (crop, flip, rotation, color jitter) for
+the CIFAR-10 baselines.
+
+\paragraph{Models.} Baselines: SimpleMLP ($784$ or $3072 \to 128 \to 10$),
+SimpleCNN (two conv blocks, then $\cdot \to 256 \to 10$), and their KAN
+variants MLPKAN and CNNKAN, which replace the final classifier by a KAN
+([128, 64, 10] and [256, 128, 10] respectively). Transfer heads:
+EfficientNetKAN (KAN [1280, 256, 10]), Evidential EfficientNet (DS on 1280
+features) and E-KAN (KAN [1280, 256, $P$] with $P = 512$ on MNIST and
+$P = 4096$ on CIFAR-10, then DS). $n = 200$ prototypes and $\nu = 0.9$
+throughout. \todo{either justify the 512 vs 4096 asymmetry with the width
+ablation or unify the width}
+
+\paragraph{Optimization.} AdamW \citep{loshchilov2019decoupled}, learning
+rate $10^{-3}$, weight decay $10^{-4}$, batch size 128, gradient norm
+clipping at 1.0, OneCycleLR stepped per batch \citep{smith2019super}.
+Baselines train 10 epochs, transfer heads 5. Every configuration runs over
+five seeds; tables report mean $\pm$ standard deviation. Hardware:
+\todo{RTX 5070, driver and torch versions}.
+
+\section{Results}
+
+\subsection{Classification accuracy}
+
+\begin{table}[h]
+\centering
+\caption{Test accuracy (\%, mean $\pm$ std over 5 seeds), trainable
+parameters and training time per run.}
+\label{tab:main}
+\begin{tabular}{llrrr}
+\toprule
+Dataset & Model & Accuracy & Params & Time (s) \\
+\midrule
+MNIST & MLP & \todo{} & 101{,}770 & \todo{} \\
+MNIST & CNN & \todo{} & 824{,}458 & \todo{} \\
+MNIST & MLPKAN & \todo{} & 188{,}800 & \todo{} \\
+MNIST & CNNKAN & \todo{} & 1{,}162{,}368 & \todo{} \\
+MNIST & EfficientNetKAN & \todo{} & 3{,}304{,}960 & \todo{} \\
+MNIST & Evidential EfficientNet & \todo{} & 258{,}400 & \todo{} \\
+MNIST & E-KAN & \todo{} & 4{,}694{,}880 & \todo{} \\
+\midrule
+CIFAR-10 & MLP & \todo{} & 394{,}634 & \todo{} \\
+CIFAR-10 & CNN & \todo{} & 1{,}070{,}794 & \todo{} \\
+CIFAR-10 & MLPKAN & \todo{} & 481{,}664 & \todo{} \\
+CIFAR-10 & CNNKAN & \todo{} & 1{,}408{,}704 & \todo{} \\
+CIFAR-10 & EfficientNetKAN & \todo{} & 3{,}304{,}960 & \todo{} \\
+CIFAR-10 & Evidential EfficientNet & \todo{} & 258{,}400 & \todo{} \\
+CIFAR-10 & E-KAN & \todo{} & 14{,}586{,}720 & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{Fill Table~\ref{tab:main} from results/mnist\_results.csv and
+results/cifar10\_results.csv. Compare against the thesis single seed
+numbers and discuss: on CIFAR-10 the thesis already showed the frozen
+backbone heads clearly above the from scratch baselines; on MNIST the thesis
+transfer numbers were depressed by training bugs, so the domain gap
+discussion must be rewritten from the new numbers.}
+
+\subsection{What the ignorance mass buys}
+
+\paragraph{Selective classification.} \todo{Insert the accuracy--rejection
+figure and report accuracy at 10\% and 20\% rejection for E-KAN
+($m(\Omega)$ ranking) versus EfficientNetKAN and CNN (softmax ranking).}
+
+\paragraph{Calibration.} \todo{ECE with 15 bins \citep{guo2017calibration}
+of E-KAN pignistic probabilities versus the softmax ablation, with
+reliability diagrams.}
+
+\paragraph{Out of distribution detection.} \todo{AUROC of $m(\Omega)$
+separating the in distribution test set from FashionMNIST (MNIST model) and
+from MNIST (CIFAR-10 model), against the max softmax probability baseline
+\citep{hendrycks2017baseline}. Include the $m(\Omega)$ histograms.}
+
+\section{Limitations}
+
+Only one backbone, frozen, and two small benchmarks; the evidential layer is
+$O(nP)$ per sample in memory through the prototype expansion; the KAN width
+of the E-KAN transformer differs between datasets pending an ablation; and
+the DM utility layer never changes the argmax, so its value shows up only
+when a reject option or set valued decisions are used.
+
+\section{Conclusion}
+
+\todo{Write from the final numbers. The honest framing: on top of a frozen
+backbone, the evidential head is competitive in accuracy with a KAN head
+while additionally producing a usable uncertainty signal, at a fraction of
+the trainable parameters when used alone.}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
