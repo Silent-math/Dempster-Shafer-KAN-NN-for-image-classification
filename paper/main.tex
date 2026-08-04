@@ -32,8 +32,20 @@ than a byproduct of a softmax. On MNIST and CIFAR-10, E-KAN and its two
 ablations (KAN head only, evidential head only) are compared against MLP and
 CNN baselines trained from scratch, under a protocol with validation based
 model selection and multiple seeds. Beyond accuracy, we evaluate what the
-ignorance mass buys: accuracy--rejection curves, calibration, and out of
-distribution detection. \todo{one sentence with the headline numbers}
+ignorance mass buys: accuracy--rejection curves, calibration, out of
+distribution detection, and set valued prediction under an explicit utility
+model applied identically to the softmax baselines. Three findings stand
+out. The evidential heads match the softmax KAN head in accuracy (97.4 vs
+97.5 on MNIST, 91.4 vs 91.6 on CIFAR-10). The ignorance mass detects out of
+distribution inputs almost perfectly from raw backbone features (AUROC
+1.00) but fails after the trained KAN transformer (0.55 on CIFAR-10), where
+the conjunctive conflict, a quantity the standard pipeline discards during
+normalization, recovers the signal (0.88): the KAN buys accuracy by warping
+exactly the distance geometry the ignorance mass reads. Finally, the
+combined ignorance collapses multiplicatively with the number of
+prototypes, and an ablation shows that fewer prototypes, a quadratic loss
+and class aware initialization keep a usable ignorance mass and a
+non-degenerate belief--plausibility decision interval at no accuracy cost.
 \end{abstract}
 
 \section{Introduction}
@@ -53,12 +65,25 @@ Contributions:
         Dempster--Shafer classification module on a frozen backbone, and its
         systematic comparison against from scratch baselines and both single
         component ablations on MNIST and CIFAR-10.
-  \item An uncertainty evaluation of the evidential output: rejection
-        curves, expected calibration error and out of distribution detection
-        driven by $m(\Omega)$.
+  \item An analysis of the interaction between the two components: the
+        combined ignorance mass collapses multiplicatively with the
+        prototype count, and the KAN transformer trades away the distance
+        geometry that makes $m(\Omega)$ an out of distribution detector,
+        while the conjunctive conflict, which the standard pipeline
+        discards, survives the transformation.
+  \item Set valued prediction on the evidential output in the expected
+        utility framework of \citet{denoeux2019decision}, with the same
+        decision rule applied to the softmax baselines through their
+        Bayesian mass representation, and evaluation with the
+        utility discounted accuracies of \citet{zaffalon2012evaluating}.
+  \item An ablation over prototype count, loss and initialization showing
+        how to keep the ignorance mass and the belief--plausibility
+        decision interval alive at no accuracy cost, on the frozen backbone
+        and from scratch.
   \item A corrected and tested open implementation of the prototype based
-        evidential layers, including a closed form of the combination step
-        used to verify the code.
+        evidential layers, including a vectorized log domain closed form of
+        the combination that returns the conflict and speeds the module up
+        by an order of magnitude.
 \end{enumerate}
 
 This work extends the first author's Ingenier\'ia Civil Matem\'atica degree
@@ -114,12 +139,24 @@ $\Omega$, the combination has the closed form
   \label{eq:closedform}
 \end{equation}
 and the output mass function is $\mu$ normalized to sum to one. The
-implementation combines iteratively with a renormalization after every step,
-which only rescales the mass function (the combination is linear in each
-argument) and prevents numerical underflow; Eq.~\eqref{eq:closedform} is
-used as an independent oracle in the unit tests. Prototypes are initialized
-from feature vectors of the first training batches, the cheap version of the
-k-means initialization of \citet{denoeux2000neural}.
+released implementation evaluates Eq.~\eqref{eq:closedform} directly in the
+log domain in double precision: with hundreds of prototypes the products
+reach $10^{-22}$ and underflow single precision, and the closed form turns
+the $n$ step iterative combination into one vectorized reduction (an order
+of magnitude faster at $n = 200$). The unit tests pin it to the iterative
+layer and to hand computed examples.
+
+The closed form also exposes the \emph{conflict}: the mass
+$\kappa = 1 - \sum_j \mu(\{\omega_j\}) - \mu(\Omega)$ that the unnormalized
+conjunctive rule assigns to the empty set and that normalization discards.
+We record Shafer's weight of conflict $\log(1/(1-\kappa))$ per sample.
+Ignorance and conflict are different kinds of uncertainty: $m(\Omega)$ is
+large when no prototype gives support ("far from everything"), the conflict
+is large when prototypes of different classes fire together ("between
+classes"). Section~\ref{sec:ood} shows they fail in complementary places.
+Prototypes are initialized from feature vectors of the first training
+batches, the cheap version of the k-means initialization of
+\citet{denoeux2000neural}; Section~\ref{sec:ablation} revisits this choice.
 
 For a precise decision we use the expected utility layer of
 \citet{tong2021evidential}: with pessimism index $\nu \in [0,1]$,
@@ -129,8 +166,36 @@ For a precise decision we use the expected utility layer of
 \end{equation}
 Since the same quantity is added to every class, the decision equals the
 maximum mass class; for $M$ classes and $\nu = 1 - 1/M$ the scores coincide
-with the pignistic probabilities. Training minimizes the negative log
-likelihood of the normalized utilities.
+with the pignistic probabilities, so training on the negative log
+likelihood of the normalized utilities is exactly cross entropy on
+$\mathrm{BetP}$. This observation matters later: the objective rewards
+$\mathrm{BetP}(\text{true}) \to 1$, hence $m(\Omega) \to 0$, so nothing in
+the vanilla training preserves ignorance.
+
+\subsection{Set valued decisions}
+\label{sec:setvalued-theory}
+
+Precise classification is the special case of a richer decision problem
+\citep{denoeux2019decision, ma2021partial}: an act predicts a nonempty set
+$A \subseteq \Omega$ of classes, with utility
+$u(A, \omega) = f(|A|)\, \mathbf{1}\{\omega \in A\}$ under true class
+$\omega$, where $f$ is a decreasing imprecision discount with $f(1) = 1$.
+An act is scored by its lower, pignistic or upper expected utility, which
+for singleton plus $\Omega$ masses reduce to
+$f(|A|)\,\mathrm{Bel}(A)$, $f(|A|)\,\mathrm{BetP}(A)$ and
+$f(|A|)\,\mathrm{Pl}(A)$. Because the utility only counts membership, the
+best set of size $k$ is always the $k$ largest singleton masses, so the
+maximization over $2^M$ subsets reduces to an argmax over $M$ sizes. The
+width of the $[\mathrm{Bel}, \mathrm{Pl}]$ interval, which separates the
+three attitudes, equals $m(\Omega)$ exactly.
+
+We use the geometric family $f(k) = g^{\,k-1}$ to sweep imprecision
+tolerance, and the u65/u80 discounts of \citet{zaffalon2012evaluating}
+($f(k) = 1.6/k - 0.6/k^2$ and $2.2/k - 1.2/k^2$) both as decision rules and
+as the standard evaluation metric for set valued classifiers. Softmax
+models enter the same machinery through their Bayesian mass function
+($m(\{\omega_j\}) = p_j$, $m(\Omega) = 0$), so every model faces the same
+decision rule and the same metrics.
 
 \subsection{Kolmogorov--Arnold Networks}
 
@@ -188,9 +253,10 @@ ablation or unify the width}
 \paragraph{Optimization.} AdamW \citep{loshchilov2019decoupled}, learning
 rate $10^{-3}$, weight decay $10^{-4}$, batch size 128, gradient norm
 clipping at 1.0, OneCycleLR stepped per batch \citep{smith2019super}.
-Baselines train 10 epochs, transfer heads 5. Every configuration runs over
-five seeds; tables report mean $\pm$ standard deviation. Hardware:
-\todo{RTX 5070, driver and torch versions}.
+Baselines train 10 epochs, transfer heads 5. The protocol supports multiple
+seeds per configuration; the tables below report the recorded single seed
+run (42) and will gain spreads with the multi seed campaign. Hardware: RTX
+5070 (CUDA 13), PyTorch 2.13.
 
 \section{Results}
 
@@ -198,68 +264,224 @@ five seeds; tables report mean $\pm$ standard deviation. Hardware:
 
 \begin{table}[h]
 \centering
-\caption{Test accuracy (\%, mean $\pm$ std over 5 seeds), trainable
-parameters and training time per run.}
+\caption{Test accuracy (\%), trainable parameters and training time per
+run. Single seed (42); the multi seed campaign will add spreads.
+\todo{extend to the 5 seed protocol}}
 \label{tab:main}
 \begin{tabular}{llrrr}
 \toprule
 Dataset & Model & Accuracy & Params & Time (s) \\
 \midrule
-MNIST & MLP & \todo{} & 101{,}770 & \todo{} \\
-MNIST & CNN & \todo{} & 824{,}458 & \todo{} \\
-MNIST & MLPKAN & \todo{} & 188{,}800 & \todo{} \\
-MNIST & CNNKAN & \todo{} & 1{,}162{,}368 & \todo{} \\
-MNIST & EfficientNetKAN & \todo{} & 3{,}304{,}960 & \todo{} \\
-MNIST & Evidential EfficientNet & \todo{} & 258{,}400 & \todo{} \\
-MNIST & E-KAN & \todo{} & 4{,}694{,}880 & \todo{} \\
+MNIST & MLP & 97.83 & 101{,}770 & 25 \\
+MNIST & CNN & 99.48 & 824{,}458 & 24 \\
+MNIST & MLPKAN & 98.25 & 188{,}800 & 34 \\
+MNIST & CNNKAN & 99.44 & 1{,}162{,}368 & 36 \\
+MNIST & EfficientNetKAN & 97.45 & 3{,}304{,}960 & 146 \\
+MNIST & Evidential EfficientNet & 88.05 & 258{,}400 & 391 \\
+MNIST & E-KAN & 97.38 & 4{,}694{,}880 & 417 \\
 \midrule
-CIFAR-10 & MLP & \todo{} & 394{,}634 & \todo{} \\
-CIFAR-10 & CNN & \todo{} & 1{,}070{,}794 & \todo{} \\
-CIFAR-10 & MLPKAN & \todo{} & 481{,}664 & \todo{} \\
-CIFAR-10 & CNNKAN & \todo{} & 1{,}408{,}704 & \todo{} \\
-CIFAR-10 & EfficientNetKAN & \todo{} & 3{,}304{,}960 & \todo{} \\
-CIFAR-10 & Evidential EfficientNet & \todo{} & 258{,}400 & \todo{} \\
-CIFAR-10 & E-KAN & \todo{} & 14{,}586{,}720 & \todo{} \\
+CIFAR-10 & MLP & 43.94 & 394{,}634 & 41 \\
+CIFAR-10 & CNN & 71.27 & 1{,}070{,}794 & 42 \\
+CIFAR-10 & MLPKAN & 47.44 & 481{,}664 & 44 \\
+CIFAR-10 & CNNKAN & 71.23 & 1{,}408{,}704 & 48 \\
+CIFAR-10 & EfficientNetKAN & 91.60 & 3{,}304{,}960 & 126 \\
+CIFAR-10 & Evidential EfficientNet & 85.50 & 258{,}400 & 340 \\
+CIFAR-10 & E-KAN & 91.35 & 14{,}586{,}720 & 353 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\todo{Fill Table~\ref{tab:main} from results/mnist\_results.csv and
-results/cifar10\_results.csv. Compare against the thesis single seed
-numbers and discuss: on CIFAR-10 the thesis already showed the frozen
-backbone heads clearly above the from scratch baselines; on MNIST the thesis
-transfer numbers were depressed by training bugs, so the domain gap
-discussion must be rewritten from the new numbers.}
+Two observations against the thesis numbers. First, with the scheduler bug
+fixed the transfer heads gain five to nine points on CIFAR-10 (91.6 / 85.5
+/ 91.4 versus 82.3 / 83.3 / 84.4) and the KAN heads reach 97.4 on MNIST, so
+the thesis conclusion that the frozen backbone cannot cope with the MNIST
+domain gap was mostly an artifact of the depressed learning rate. Second,
+E-KAN matches EfficientNetKAN in accuracy on both datasets but does not
+beat it; the case for the evidential head must rest on its uncertainty
+output, which the rest of this section examines.
 
-\subsection{What the ignorance mass buys}
+\subsection{Anatomy of the ignorance mass}
 
-\paragraph{Selective classification.} \todo{Insert the accuracy--rejection
-figure and report accuracy at 10\% and 20\% rejection for E-KAN
-($m(\Omega)$ ranking) versus EfficientNetKAN and CNN (softmax ranking).}
+The combined ignorance is the product $\prod_i (1 - s_i)$ over prototypes.
+On the trained heads the mean support is around $0.2$ and 170 to 200 of the
+200 prototypes are active per sample, so the unnormalized product sits
+around $10^{-19}$ and the normalized $m(\Omega)$ around $10^{-4}$: the
+ignorance mass is numerically dead by construction, independent of the
+data, and the $(1-\nu)\,m(\Omega)$ correction of the DM layer is a no-op.
+This is a structural property of Denoeux style heads at large prototype
+counts combined with a cross entropy objective, not an implementation
+issue; the collapse curve in the released notebooks shows $m(\Omega)$
+extinct after a few dozen prototypes.
 
-\paragraph{Calibration.} \todo{ECE with 15 bins \citep{guo2017calibration}
-of E-KAN pignistic probabilities versus the softmax ablation, with
-reliability diagrams.}
+\subsection{Out of distribution detection: ignorance versus conflict}
+\label{sec:ood}
 
-\paragraph{Out of distribution detection.} \todo{AUROC of $m(\Omega)$
-separating the in distribution test set from FashionMNIST (MNIST model) and
-from MNIST (CIFAR-10 model), against the max softmax probability baseline
-\citep{hendrycks2017baseline}. Include the $m(\Omega)$ histograms.}
+\begin{table}[h]
+\centering
+\caption{OOD detection AUROC (FashionMNIST for the MNIST models, MNIST for
+the CIFAR-10 models). $m(\Omega)$ and conflict are evidential scores;
+entropy and max probability read the normalized output shape.}
+\label{tab:ood}
+\begin{tabular}{llrrrr}
+\toprule
+Dataset & Model & $m(\Omega)$ & Conflict & $1 - \max$ & Entropy \\
+\midrule
+MNIST & E-KAN & 0.882 & 0.400 & 0.967 & 0.973 \\
+MNIST & Evidential EfficientNet & \textbf{1.000} & 0.001 & 0.989 & 0.998 \\
+MNIST & EfficientNetKAN (softmax) & -- & -- & 0.968 & 0.977 \\
+\midrule
+CIFAR-10 & E-KAN & 0.551 & \textbf{0.879} & 0.796 & 0.796 \\
+CIFAR-10 & Evidential EfficientNet & 0.832 & 0.392 & 0.907 & 0.941 \\
+CIFAR-10 & EfficientNetKAN (softmax) & -- & -- & 0.884 & 0.892 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ood} contains the central negative-and-positive result of
+this paper. On raw backbone features the ignorance mass is a nearly perfect
+OOD detector: FashionMNIST images are far from every MNIST prototype, the
+supports collapse and $m(\Omega)$ rises two orders of magnitude (AUROC
+1.000), clearly beating the softmax baseline of
+\citet{hendrycks2017baseline}. After the trained KAN transformer the same
+score fails: on CIFAR-10 the MNIST digits are mapped \emph{closer} to the
+prototypes than the CIFAR test set itself (mean support 0.25 versus 0.18,
+all 200 prototypes active), so the OOD inputs receive \emph{less} ignorance
+than the ID ones and the AUROC drops to 0.551. The discriminatively trained
+KAN converts novelty into contradiction, and the signal moves to the
+conflict, which reaches 0.879, on par with the softmax head, while the
+pipeline of \citet{tong2021evidential} discards it. The practical
+recommendation: an evidential head should always log both $m(\Omega)$ and
+the conflict, because which one carries the OOD signal depends on how much
+the feature map in front of it was allowed to warp the input geometry.
+
+\subsection{Set valued prediction}
+
+\begin{table}[h]
+\centering
+\caption{Set valued prediction under the pignistic rule with geometric
+discount $g = 0.8$. Coverage is the rate at which the true class lies in
+the predicted set; u65/u80 are utility discounted accuracies. All models
+use the identical decision rule; softmax models through their Bayesian
+mass.}
+\label{tab:setvalued}
+\begin{tabular}{llrrrrr}
+\toprule
+Dataset & Model & Coverage & Mean size & Singletons & u65 & u80 \\
+\midrule
+MNIST & E-KAN & 0.984 & 1.03 & 0.970 & 0.974 & 0.978 \\
+MNIST & Evidential EfficientNet & 0.972 & 1.65 & 0.543 & 0.789 & 0.851 \\
+MNIST & EfficientNetKAN & 0.986 & 1.04 & 0.961 & 0.973 & 0.979 \\
+MNIST & CNN & 0.997 & 1.01 & 0.993 & 0.995 & 0.996 \\
+\midrule
+CIFAR-10 & E-KAN & 0.942 & 1.09 & 0.919 & 0.917 & 0.927 \\
+CIFAR-10 & Evidential EfficientNet & 0.963 & 1.64 & 0.531 & 0.783 & 0.846 \\
+CIFAR-10 & EfficientNetKAN & 0.951 & 1.11 & 0.901 & 0.918 & 0.932 \\
+CIFAR-10 & CNN & 0.865 & 1.63 & 0.504 & 0.702 & 0.762 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Set valued prediction survives the ignorance collapse because it reads the
+singleton masses. At $g = 0.8$ E-KAN converts a third of its argmax errors
+into covered sets of mean size 1.5 while keeping 97 percent of correct
+answers precise, and the low accuracy evidential head turns 85.5 percent
+precise accuracy into 96.3 percent coverage at mean size 1.6: the model
+knows which samples it is unsure about. The comparison with the softmax
+heads under the identical rule is sobering and fair at once: on u65/u80 the
+vanilla trained E-KAN ties EfficientNetKAN, because with $m(\Omega) = 0$
+the mass function carries no more information than a probability vector,
+and the three decision attitudes coincide (the $[\mathrm{Bel},\mathrm{Pl}]$
+interval has width $m(\Omega)$). The distinctive capability of the
+evidential head therefore hinges on keeping ignorance alive, which is the
+subject of the ablation.
+
+\subsection{Reviving the ignorance mass}
+\label{sec:ablation}
+
+We retrain the heads on cached backbone features over prototype counts
+$n \in \{20, 50, 200\}$, losses (NLL on $\mathrm{BetP}$ versus a quadratic
+loss in the spirit of \citet{denoeux2000neural}) and initializations (the
+run protocol's batch copy versus class aware prototypes with the
+memberships $\beta$ seeded towards the owning class and the bandwidth set
+to $1/\mathrm{median}(d^2)$), three seeds per configuration.
+
+\begin{table}[h]
+\centering
+\caption{Head ablation on cached features (mean over 3 seeds). Spread is
+the difference in mean set size between the pessimistic and optimistic
+decisions at $g = 0.8$; ign.\ / conf.\ are OOD AUROCs of $m(\Omega)$ and
+the conflict.}
+\label{tab:ablation}
+\begin{tabular}{llrrrrrr}
+\toprule
+Dataset & KAN+DS head config & Acc & $\bar m(\Omega)$ & ign. & conf. & u65 & Spread \\
+\midrule
+MNIST & 200, NLL, batch (vanilla) & 94.7 & 0.023 & 0.79 & 0.44 & 0.956 & 0.001 \\
+MNIST & 200, NLL, class & 98.1 & 0.000 & 1.00 & 0.30 & 0.983 & 0.000 \\
+MNIST & 50, MSE, class & 98.1 & 0.031 & 0.99 & 0.50 & 0.981 & 0.007 \\
+MNIST & 20, MSE, class & 98.2 & 0.124 & 0.99 & 0.56 & 0.981 & 0.016 \\
+\midrule
+CIFAR-10 & 200, NLL, batch (vanilla) & 91.4 & 0.011 & 0.69 & 0.80 & 0.917 & 0.001 \\
+CIFAR-10 & 200, NLL, class & 91.8 & 0.000 & 0.82 & 0.89 & 0.922 & 0.000 \\
+CIFAR-10 & 50, MSE, class & 91.5 & 0.050 & 0.89 & 0.88 & 0.917 & 0.023 \\
+CIFAR-10 & 20, MSE, class & 91.4 & 0.169 & 0.91 & 0.84 & 0.915 & 0.060 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Four conclusions from Table~\ref{tab:ablation} and the released per seed
+CSVs. (i)~The prototype count is the ignorance dial and, on the KAN head,
+nearly free: 200 to 20 prototypes moves the mean $m(\Omega)$ from $10^{-4}$
+to 0.12--0.17 at constant accuracy (the DS head on raw features does lose
+accuracy at small $n$, since there the prototypes are the model capacity).
+(ii)~Class aware initialization with the data driven bandwidth is a strict
+upgrade: best CIFAR-10 accuracy of the grid, no collapsed seeds (the batch
+initialization lost one of three MNIST seeds to 88.3 percent), and it
+largely repairs OOD detection with $m(\Omega)$ after the KAN, from 0.79 to
+1.00 on MNIST and from 0.69 to 0.91 on CIFAR-10 when combined with few
+prototypes and the quadratic loss. (iii)~The quadratic loss keeps several
+times more ignorance than NLL at matched accuracy, as the gradient argument
+predicts. (iv)~With ignorance alive the three decision attitudes finally
+differ (mean sizes 1.02 / 1.08 / 1.10 for optimistic / pessimistic /
+pignistic on CIFAR-10), so the belief--plausibility interval becomes an
+operative quantity rather than a formal one.
+
+Finally, the recipe does not depend on the pretrained backbone: an
+evidential CNN-KAN trained from scratch (SimpleCNN convolutions, KAN
+transformer, DS module with 50 class initialized prototypes, quadratic
+loss) matches the plain CNN on MNIST (99.5 percent, three seeds) and beats
+it on CIFAR-10 (73.0 versus 71.3 percent) while holding $m(\Omega)$ at 0.01
+to 0.11 and detecting OOD inputs at AUROC 0.98 / 0.96.
 
 \section{Limitations}
 
-Only one backbone, frozen, and two small benchmarks; the evidential layer is
-$O(nP)$ per sample in memory through the prototype expansion; the KAN width
-of the E-KAN transformer differs between datasets pending an ablation; and
-the DM utility layer never changes the argmax, so its value shows up only
-when a reject option or set valued decisions are used.
+Only one backbone, frozen, and two small benchmarks; the evidential layer
+is $O(nP)$ per sample in memory through the prototype expansion; the KAN
+width of the E-KAN transformer differs between datasets pending an
+ablation; the accuracy tables are single seed until the multi seed campaign
+completes; and the interaction between the KAN transformer and the
+prototype geometry (Section~\ref{sec:ood}) means the two components of
+E-KAN are not independently beneficial: the transformer helps accuracy and
+hurts distance based novelty detection, a trade off that any
+discriminatively trained feature map in front of a distance based
+evidential head should be expected to share.
 
 \section{Conclusion}
 
-\todo{Write from the final numbers. The honest framing: on top of a frozen
-backbone, the evidential head is competitive in accuracy with a KAN head
-while additionally producing a usable uncertainty signal, at a fraction of
-the trainable parameters when used alone.}
+On top of a frozen backbone, the evidential head is competitive in accuracy
+with a KAN head and, used alone, reaches 85 to 88 percent with a tenth of
+the parameters. The value of the Dempster--Shafer output is conditional on
+how it is trained: with 200 prototypes and cross entropy the ignorance mass
+collapses and the head degrades into a probability vector with extra steps,
+but the same architecture trained with fewer prototypes, a quadratic loss
+and class aware initialization keeps a meaningful $m(\Omega)$, a working
+OOD score on raw features, and a non-degenerate belief--plausibility
+interval that softmax models cannot express, at no accuracy cost. The
+conflict of the conjunctive combination, discarded by the standard
+pipeline, is a second uncertainty signal that survives feature maps that
+destroy the first one. Set valued prediction under an explicit utility
+model works today and is evaluated fairly against softmax under the
+identical rule.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
