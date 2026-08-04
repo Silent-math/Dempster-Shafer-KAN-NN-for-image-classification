@@ -136,13 +136,62 @@ class DempsterNormalize_layer(nn.Module):
         return mass_combine_normalize
 
 
+def combine_masses_closed_form(mass_with_omega, return_conflict=False):
+    """Combines the per prototype mass functions in one vectorized pass.
+
+    mass_with_omega has shape (..., n_prototypes, num_class + 1), last column
+    m_i(Omega). Because every focal element is a singleton or Omega, the
+    conjunctive rule has the closed form
+
+        mu(Omega)   = prod_i m_i(Omega)
+        mu({w_j})   = prod_i (m_i({w_j}) + m_i(Omega)) - mu(Omega)
+
+    computed here in the log domain and in double precision, since with
+    hundreds of prototypes the products underflow float32 (typical trained
+    values reach 1e-22). The normalized result equals Dempster_layer followed
+    by DempsterNormalize_layer (checked by the unit tests) at a fraction of
+    the cost: the iterative layer launches one combination step per prototype
+    while this is a single reduction.
+
+    With return_conflict=True it also returns Shafer's weight of conflict
+    log(1 / (1 - kappa)) per sample, where kappa is the mass the unnormalized
+    rule assigns to the empty set. The iterative implementation discards this
+    quantity at every renormalization step, yet it is an uncertainty signal
+    in its own right: it separates "the prototypes disagree" from "no
+    prototype speaks", which the ignorance mass alone cannot.
+    """
+    dtype = mass_with_omega.dtype
+    masses = mass_with_omega.double()
+    tiny = torch.finfo(torch.float64).tiny
+    singletons = masses[..., :-1]
+    omega = masses[..., -1:]
+    log_s_plus_o = torch.log((singletons + omega).clamp_min(tiny)).sum(dim=-2)
+    log_o = torch.log(omega.clamp_min(tiny)).sum(dim=-2)
+    # mu_j = exp(log_s_plus_o) - exp(log_o), factored to avoid cancellation
+    mu_singletons = torch.exp(log_o) * torch.expm1(log_s_plus_o - log_o)
+    mu = torch.cat([mu_singletons, torch.exp(log_o)], dim=-1)
+    total = mu.sum(dim=-1, keepdim=True).clamp_min(tiny)
+    normalized = (mu / total).to(dtype)
+    if return_conflict:
+        conflict_weight = (-torch.log(total.squeeze(-1))).to(dtype)
+        return normalized, conflict_weight
+    return normalized
+
+
 class Dempster_Shafer_module(nn.Module):
-    """Full evidential module: features -> masses over classes + Omega."""
-    def __init__(self, n_feature_maps, n_classes, n_prototypes):
+    """Full evidential module: features -> masses over classes + Omega.
+
+    combination='iterative' reproduces the original layer stack step by step;
+    'closed_form' computes the same normalized masses in one log domain pass
+    (much faster for hundreds of prototypes). Both share the same parameters,
+    so checkpoints load into either.
+    """
+    def __init__(self, n_feature_maps, n_classes, n_prototypes, combination='iterative'):
         super(Dempster_Shafer_module, self).__init__()
         self.n_prototypes = n_prototypes
         self.n_classes = n_classes
         self.n_feature_maps = n_feature_maps
+        self.combination = combination
         self.ds1 = Distance_layer(n_prototypes=self.n_prototypes, n_feature_maps=self.n_feature_maps)
         self.ds1_activate = DistanceActivation_layer(n_prototypes=self.n_prototypes)
         self.ds2 = Belief_layer(n_prototypes=self.n_prototypes, num_class=self.n_classes)
@@ -150,14 +199,25 @@ class Dempster_Shafer_module(nn.Module):
         self.ds3_dempster = Dempster_layer(n_prototypes=self.n_prototypes, num_class=self.n_classes)
         self.ds3_normalize = DempsterNormalize_layer()
 
-    def forward(self, inputs):
+    def prototype_masses(self, inputs):
+        """Per prototype mass functions, shape (batch, n_prototypes, K + 1)."""
         distances = self.ds1(inputs)
         support = self.ds1_activate(distances)
         mass_prototypes = self.ds2(support)
-        mass_prototypes_omega = self.ds2_omega(mass_prototypes)
+        return self.ds2_omega(mass_prototypes)
+
+    def forward(self, inputs):
+        mass_prototypes_omega = self.prototype_masses(inputs)
+        if self.combination == 'closed_form':
+            return combine_masses_closed_form(mass_prototypes_omega)
         mass_dempster = self.ds3_dempster(mass_prototypes_omega)
         mass_normalized = self.ds3_normalize(mass_dempster)
         return mass_normalized
+
+    def masses_and_conflict(self, inputs):
+        """Normalized masses plus the per sample weight of conflict."""
+        mass_prototypes_omega = self.prototype_masses(inputs)
+        return combine_masses_closed_form(mass_prototypes_omega, return_conflict=True)
 
 
 class DM(nn.Module):

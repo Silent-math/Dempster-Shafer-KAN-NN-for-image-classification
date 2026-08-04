@@ -21,6 +21,7 @@ from ds_layers import (
     DempsterNormalize_layer,
     Dempster_Shafer_module,
     DM,
+    combine_masses_closed_form,
 )
 
 torch.manual_seed(0)
@@ -145,6 +146,56 @@ def test_dempster_layer_output_is_normalized():
     assert combined.shape == (BATCH, CLASSES + 1)
     assert torch.all(combined >= 0)
     assert torch.allclose(combined.sum(dim=-1), torch.ones(BATCH), atol=1e-4)
+
+
+def test_closed_form_matches_iterative_layer():
+    layer = Dempster_layer(n_prototypes=PROTOTYPES, num_class=CLASSES)
+    si = torch.rand(BATCH, PROTOTYPES) * 0.9
+    masses = Omega_layer(PROTOTYPES, CLASSES)(Belief_layer(PROTOTYPES, CLASSES)(si))
+    assert torch.allclose(combine_masses_closed_form(masses), layer(masses), atol=1e-5)
+
+
+def test_closed_form_conflict_matches_direct_computation():
+    # Two mass functions over two classes; kappa is the mass on the empty set:
+    # kappa = m1(w1)m2(w2) + m1(w2)m2(w1) = 0.3*0.6 + 0.2*0.1 = 0.20
+    masses = torch.tensor([[[0.3, 0.2, 0.5], [0.1, 0.6, 0.3]]])
+    combined, conflict = combine_masses_closed_form(masses, return_conflict=True)
+    assert torch.allclose(combined, torch.tensor([[0.2125, 0.6, 0.1875]]), atol=1e-6)
+    expected_weight = -torch.log(torch.tensor(1 - 0.20))
+    assert torch.allclose(conflict, expected_weight.expand(1), atol=1e-6)
+
+
+def test_closed_form_survives_many_prototypes():
+    # 500 prototypes with moderate supports underflow float32 products; the
+    # log domain combination must still return a valid mass function
+    si = torch.full((2, 500), 0.3)
+    masses = Omega_layer(500, CLASSES)(Belief_layer(500, CLASSES)(si))
+    combined = combine_masses_closed_form(masses)
+    assert torch.all(torch.isfinite(combined))
+    assert torch.allclose(combined.sum(dim=-1), torch.ones(2), atol=1e-4)
+    assert torch.all(combined >= 0)
+
+
+def test_closed_form_is_differentiable():
+    si = (torch.rand(BATCH, PROTOTYPES) * 0.9).requires_grad_()
+    masses = Omega_layer(PROTOTYPES, CLASSES)(Belief_layer(PROTOTYPES, CLASSES)(si))
+    combined = combine_masses_closed_form(masses)
+    combined[:, 0].sum().backward()
+    assert si.grad is not None
+    assert torch.all(torch.isfinite(si.grad))
+
+
+def test_module_closed_form_matches_iterative_module():
+    module = Dempster_Shafer_module(n_feature_maps=FEATURES, n_classes=CLASSES, n_prototypes=PROTOTYPES)
+    fast = Dempster_Shafer_module(n_feature_maps=FEATURES, n_classes=CLASSES,
+                                  n_prototypes=PROTOTYPES, combination='closed_form')
+    fast.load_state_dict(module.state_dict())
+    x = torch.randn(BATCH, FEATURES)
+    assert torch.allclose(module(x), fast(x), atol=1e-5)
+    mass, conflict = fast.masses_and_conflict(x)
+    assert torch.allclose(mass, module(x), atol=1e-5)
+    assert conflict.shape == (BATCH,)
+    assert torch.all(conflict >= 0)
 
 
 def test_full_module_outputs_valid_masses():
