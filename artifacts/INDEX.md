@@ -15,6 +15,10 @@ scripts must never mix rows across classes.
   train set and inspected on the official test set, so every configuration
   choice made from them is test contaminated. They pick hypotheses, never
   final numbers.
+* `demo`: the short profile rehearsal of the factorial (one seed, 8
+  epochs, stage `demo`, result files suffixed `_demo`). Exists to prove
+  the machinery end to end. Its numbers, including its logged test
+  passes, carry zero evidential weight.
 * `final`: results of the matched factorial protocol, produced through
   `ekan_ds` with a run manifest, strict splits and untouched test sets.
   Live under `artifacts/runs/`. Nothing is in this class before the protocol

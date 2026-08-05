@@ -35,6 +35,24 @@ turned up. Consequence: "first KAN + DS" stays banned from the paper; the
 claim is the controlled study itself, and the wording is "we evaluate",
 never "we are the first".
 
+## 2026-08-05. A short rehearsal profile before the paper campaign
+
+Compute reality: the full pilot plus finals is upward of ten GPU hours and
+was not going to finish in the available window. Both notebooks now honor
+EKAN_PROFILE. `short` (default) runs the entire machinery with one seed,
+8 epochs and two configurations per cell under stage `demo`, writing every
+table with a `_demo` suffix. Its numbers exist to prove the pipeline and
+to rehearse the analysis, and for nothing else: no hyperparameter, margin
+or claim may be derived from them. `full` is the unchanged paper protocol
+(six configurations, three dev seeds, protocol freeze gate, five paired
+final seeds, stage `final`). The 35 completed 30 epoch pilot runs stay on
+disk and will be reused by run_or_load when the full campaign resumes.
+
+Note for the future final study: demo runs do evaluate the official test
+sets (logged in artifacts/test_access.log). Treat those passes like the
+historical EfficientNet results: they exist, they are labeled, and no
+protocol choice may trace back to them.
+
 ## 2026-08-04. One shared pipeline, notebooks as drivers
 
 Training and evaluation move into a small `ekan_ds` package so that every
