@@ -1,0 +1,29 @@
+{
+  "purpose": "Immutable record of the repository state that the 2026-08-04 readiness audit looked at, so later results can never be confused with these.",
+  "audited_commit": "ddd8b20",
+  "dirty_files_at_audit": [
+    "evidential_head_ablation.ipynb",
+    "results/cifar10_head_ablation.csv",
+    "results/evidential_cnnkan_scratch.csv",
+    "results/figures/ignorance_vs_prototypes.png",
+    "results/mnist_head_ablation.csv",
+    "set_valued_predictions.ipynb"
+  ],
+  "dirty_diff_sha256": "705f462fc857f4979addf74976cc3dbac18f42c2a17f1fa33e9b29887cd2e940",
+  "dirty_state_committed_as": "c04d8b9",
+  "date": "2026-08-04",
+  "environment": {
+    "python": "3.12.3",
+    "torch": "2.13.0+cu130",
+    "torchvision": "0.28.0+cu130",
+    "numpy": "2.4.4",
+    "pandas": "3.0.5",
+    "cuda": "13.0",
+    "cudnn": 92000,
+    "gpu": "NVIDIA GeForce RTX 5070",
+    "driver": "610.47",
+    "os": "Linux 6.18 (WSL2)"
+  },
+  "artifact_hashes": "sha256.txt in this folder covers every result CSV/JSON, figure, checkpoint and feature cache present at audit time",
+  "notes": "All tables existing at this date are single seed (42) or test-contaminated pilots. None of them is a final paper number."
+}
