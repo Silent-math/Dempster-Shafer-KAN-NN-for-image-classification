@@ -31,18 +31,25 @@ ds_layers.py                    Evidential (Dempster-Shafer) layers, fixed and t
                                 returns the weight of conflict
 ds_uncertainty.py               Uncertainty measures and set valued decisions on
                                 mass functions (and on softmax outputs, for comparison)
-efficient_kan/                  Vendored efficient-kan implementation (MIT, see file header)
-mnist_experiments.ipynb         Full MNIST training pipeline, end to end
-cifar10_experiments.ipynb       Full CIFAR-10 training pipeline, end to end
-set_valued_predictions.ipynb    Analysis of the trained checkpoints: mass anatomy,
-                                ignorance vs conflict for OOD, set valued prediction
-evidential_head_ablation.ipynb  Retrains the evidential heads on cached features:
-                                prototype count, loss and initialization, plus an
-                                evidential CNN-KAN trained from scratch
-tests/                          Unit tests for the DS layers and the decision rules
+ekan_ds/                        Shared experiment machinery: splits, model family,
+                                training loop, manifests, metrics, benchmarks
+efficient_kan/                  Vendored efficient-kan implementation (MIT, LICENSE inside)
+factorial_experiments.ipynb     The main study: matched MLP/KAN x softmax/DS factorial,
+                                pilot search, protocol gate, final paired seed campaign
+uncertainty_evaluation.ipynb    Calibration, selective risk, prediction sets vs APS/RAPS,
+                                near/far OOD, CIFAR-10-C, CIFAR-10H, prototype semantics
+                                and the efficiency benchmark, over the final runs
+mnist_experiments.ipynb         Historical: corrected EfficientNet suite on MNIST
+cifar10_experiments.ipynb       Historical: corrected EfficientNet suite on CIFAR-10
+set_valued_predictions.ipynb    Historical analysis of the EfficientNet checkpoints
+evidential_head_ablation.ipynb  Pilot: prototype count / loss / initialization sweeps
+artifacts/                      Split indices, run manifests and ledger, artifact index
+tests/                          Unit tests: DS layers, decision rules, pipeline, metrics
 docs/RUNNING_EXPERIMENTS.md     Setup, usage, runtimes and the post run checklist
 docs/CHANGES_FROM_THESIS.md     Every deviation from the thesis code, with reasons
-paper/main.tex                  Paper draft with the corrected math and current tables
+docs/RESEARCH_DECISIONS.md      Dated decision log of the study
+docs/DATA.md                    Dataset sources and licenses
+paper/main.tex                  Paper draft (to be rewritten from the factorial results)
 ```
 
 ## Quick start
