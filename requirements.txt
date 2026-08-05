@@ -13,3 +13,6 @@ seaborn
 scikit-learn
 tqdm
 jupyter
+scipy
+pyarrow
+pytest

@@ -1,4 +1,6 @@
-# Vendored from https://github.com/Blealtan/efficient-kan (MIT license).
+# Vendored from https://github.com/Blealtan/efficient-kan (MIT license,
+# full text in efficient_kan/LICENSE). Upstream revision c26e27a of
+# src/efficient_kan/kan.py; identical except for this header.
 # This is the "efficient KAN" reformulation of Kolmogorov-Arnold Networks
 # (Liu et al., 2024): instead of evaluating one univariate spline per edge,
 # the input is expanded once onto the B-spline bases and the layer reduces

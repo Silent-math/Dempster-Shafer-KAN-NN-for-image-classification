@@ -1,0 +1,33 @@
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  cpu-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU torch and deps
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Unit tests
+        run: python -m pytest tests/ -q
+      - name: Smoke train one factorial cell on CPU
+        run: |
+          python - <<'EOF'
+          import torch
+          from ekan_ds import pipeline
+          cfg = dict(lr=1e-3, weight_decay=1e-4, grad_clip=1.0, batch_size=256,
+                     epochs=1, mlp_width=512, n_prototypes=20, nu=0.9,
+                     ds_objective='mse', kan_layernorm=True, num_workers=2)
+          m = pipeline.run_experiment('mnist', 'KD', seed=0, cfg=cfg,
+                                      device=torch.device('cpu'), stage='smoke',
+                                      quiet=True)
+          assert m['status'] == 'complete'
+          print('smoke ok, val acc', m['best_val_acc'])
+          EOF
