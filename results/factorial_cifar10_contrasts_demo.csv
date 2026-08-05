@@ -1,0 +1,6 @@
+contrast,diff,ci,dz,p
+KAN effect under softmax (KS - MS),-0.00019999999999997797,"[nan, nan]",,
+KAN effect under DS (KD - MD),0.01529999999999998,"[nan, nan]",,
+DS effect under MLP (MD - MS),-0.03649999999999998,"[nan, nan]",,
+DS effect under KAN (KD - KS),-0.02100000000000002,"[nan, nan]",,
+interaction (KD-MD)-(KS-MS),0.015499999999999958,"[nan, nan]",,

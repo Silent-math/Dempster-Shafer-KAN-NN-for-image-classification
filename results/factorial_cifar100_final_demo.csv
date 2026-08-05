@@ -1,0 +1,10 @@
+cell,acc_mean,acc_sd,ci
+MS,0.3906,0.0,"[nan, nan]"
+KS,0.4189,0.0,"[nan, nan]"
+MD,0.2843,0.0,"[nan, nan]"
+KD,0.2813,0.0,"[nan, nan]"
+MR,0.4023,0.0,"[nan, nan]"
+KR,0.3843,0.0,"[nan, nan]"
+BS,0.4251,0.0,"[nan, nan]"
+BD,0.2869,0.0,"[nan, nan]"
+LIN,0.4216,0.0,"[nan, nan]"
