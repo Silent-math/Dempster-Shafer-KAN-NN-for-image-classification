@@ -23,6 +23,18 @@ transforms, what do the DS head and the KAN transform each contribute, if
 anything. Negative answers are publishable outcomes of this design, not
 failures. EfficientNet stays as historical motivation only.
 
+## 2026-08-04. Novelty wording after a fresh search
+
+Rechecked the literature before the final campaign. Nothing new beyond
+what the audit found: the prototype DS ancestors (Denoeux 2000; Tong, Xu
+and Denoeux 2021), conflict management for distance-to-prototype networks
+(Giurgi et al., IJAR 2025), and several KAN plus uncertainty systems
+(KANTrust 2025, KAN-CLUE 2026, TES-Net 2026). No matched, capacity
+controlled KAN versus MLP factorial with DS heads and probability controls
+turned up. Consequence: "first KAN + DS" stays banned from the paper; the
+claim is the controlled study itself, and the wording is "we evaluate",
+never "we are the first".
+
 ## 2026-08-04. One shared pipeline, notebooks as drivers
 
 Training and evaluation move into a small `ekan_ds` package so that every
