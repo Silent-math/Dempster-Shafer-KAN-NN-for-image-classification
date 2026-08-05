@@ -32,3 +32,7 @@ paper/*.synctex.gz
 # OS
 .DS_Store
 Thumbs.db
+
+# Experiment artifacts: runs are local, splits are versioned
+artifacts/runs/
+artifacts/test_access.log
