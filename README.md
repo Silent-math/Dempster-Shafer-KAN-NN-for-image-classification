@@ -16,17 +16,19 @@ It is benchmarked on MNIST and CIFAR-10 against MLP/CNN baselines, KAN variants
 of those baselines, and two ablations of the full model (backbone + KAN only,
 backbone + DS only). On top of accuracy, the notebooks evaluate what the
 evidential output provides: accuracy-rejection curves, calibration, out of
-distribution detection with the ignorance mass and with the conjunctive
+distribution detection with the ignorance mass and with the weight of
 conflict, and set valued predictions (the model answers with a set of
 classes when unsure) under an expected utility rule that is also applied to
-the softmax baselines for a fair comparison.
+the softmax baselines for a fair comparison. The mass functions have
+singleton and Omega focal sets only; a set answer is a decision computed
+from them, not a learned subset mass.
 
 ## Repository layout
 
 ```
 ds_layers.py                    Evidential (Dempster-Shafer) layers, fixed and tested,
                                 with a closed form log domain combination that also
-                                returns the conflict
+                                returns the weight of conflict
 ds_uncertainty.py               Uncertainty measures and set valued decisions on
                                 mass functions (and on softmax outputs, for comparison)
 efficient_kan/                  Vendored efficient-kan implementation (MIT, see file header)
@@ -67,15 +69,18 @@ transfer heads with a broken learning rate schedule and carried a few
 preprocessing bugs, so the numbers produced here supersede the thesis tables.
 The complete list of fixes is in `docs/CHANGES_FROM_THESIS.md`.
 
-Two findings from the analysis notebooks are worth knowing before reading
-the code. With 200 prototypes the combined ignorance mass is a product of
-200 factors below one, so it collapses to around 1e-4 regardless of the
-data; the levers that keep it alive (fewer prototypes, a quadratic loss,
-class aware initialization) are measured in `evidential_head_ablation.ipynb`.
-And the ignorance mass and the conjunctive conflict detect different kinds
-of unfamiliar inputs: far-from-all-prototypes versus between-classes. The
-trained KAN transformer converts the first kind into the second, which is
-why both signals are worth logging (`set_valued_predictions.ipynb`).
+Two observations from the analysis notebooks are worth knowing before
+reading the code, with the caveat that both come from single run or test
+contaminated pilots (see `artifacts/INDEX.md`) and still need matched
+confirmation. With 200 prototypes the combined ignorance mass is a product
+of 200 factors below one, so it collapses to around 1e-4 regardless of the
+data; the levers that keep it visible (fewer prototypes, a quadratic loss,
+class aware initialization) are explored in `evidential_head_ablation.ipynb`.
+And the ignorance mass and the weight of conflict responded differently to
+the unfamiliar inputs tried so far (far-from-all-prototypes versus
+between-classes), which is why both signals are logged
+(`set_valued_predictions.ipynb`). Whether any of this survives a fair
+comparison is exactly what the factorial study is for.
 
 ## Credits
 

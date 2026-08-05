@@ -41,6 +41,37 @@ the code without surprises.
 | MLPKAN and CNNKAN appear in the thesis tables but their code was not in the delivered folders. | CNNKAN was recovered exactly: keeping the SimpleCNN convolutions and first linear layer and replacing the classifier with a KAN [256, 128, 10] reproduces both thesis param counts (1,162,368 and 1,408,704). MLPKAN could not be reverse engineered (no KAN architecture matches 298,176 / 591,040 with the shared remainder 197,696), so it is recreated by analogy: Linear + ReLU + KAN [128, 64, 10]. Its param counts differ from the thesis table and the paper must say so. |
 | Uncertainty and interpretability were claimed but never measured. | Both notebooks end with accuracy-rejection curves, expected calibration error with reliability diagrams, and OOD detection (FashionMNIST for the MNIST model, MNIST for the CIFAR-10 model) using m(Omega) as the score. |
 
+## Mathematical errors in the thesis text
+
+These do not affect the code (which never used the wrong formulas), but any
+paper reusing thesis derivations must not inherit them.
+
+* Thesis p. 5 (PDF p. 12) states the complement theorem as
+  `Bel(A) = 1 - Pl(A)`. The correct identity is `Bel(A) = 1 - Pl(A^c)`,
+  and the proof given also relies on a false set equivalence.
+  `ds_uncertainty.set_belief` / `set_plausibility` implement the correct
+  relation and a test checks it on every subset of a five class frame.
+* Thesis p. 43 (PDF p. 50) derives the normalization derivative with the
+  wrong numerator in the off diagonal terms. The implementation uses
+  autograd, so nothing inherited the error, but the derivation cannot be
+  copied into a paper.
+* The Kolmogorov-Arnold theorem statement and the B-spline discussion have
+  several slips (bases are nonnegative, univariate and locally supported,
+  and generally do not interpolate their control points). A paper should
+  cite a standard statement instead of the thesis version.
+
+## Scope of the implemented mass functions
+
+The learned focal elements are the singletons and Omega, nothing else. In
+particular `Bel({j}) = m_j`, `Pl({j}) = m_j + m(Omega)`, and every class
+ranking (belief, plausibility, pignistic) coincides. The model cannot put
+mass on a pair like {cat, dog}. A set valued prediction is a decision act
+computed from the mass function afterwards, not a learned focal set, so the
+paper must say "set valued prediction", never "the model learns subset
+masses". The quantity `-log(1 - kappa)` returned next to the masses is
+Shafer's weight of conflict; calling it just "conflict" confuses it with
+kappa itself.
+
 ## Wording the paper must align with the code
 
 * The thesis says decisions use the pignistic transform, the code uses Tong's
@@ -52,11 +83,17 @@ the code without surprises.
   (`regularization_loss()` exists in the vendored kan.py but is never added
   to the loss). The paper should state weight decay only.
 * The thesis describes dynamic spline grid updates. `update_grid()` is never
-  called. Instead, this repo adds a `LayerNorm` on the backbone features
-  before every KAN so the inputs actually fall inside the fixed [-1, 1] grid
-  (measured in the notebooks: a large fraction of raw feature values falls
-  outside the grid, where only the SiLU path is active). The paper should
-  describe the fixed grid plus normalization.
+  called; the grid is fixed. Note the geometry precisely: with grid size 5,
+  order 3 and range [-1, 1] the knots extend past the nominal interval to
+  [-2.2, 2.2], so "inside the grid" and "inside the padded knot support" are
+  different regions and both must be measured. The repo adds a `LayerNorm`
+  before the KAN, but the 2026 audit measured that it does not put most
+  features inside [-1, 1] (it increased the outside fraction on the cached
+  backbone features), and on the two layer E-KAN most second layer inputs
+  fall outside even the padded support, where only the SiLU base path is
+  active. So no claim that normalization makes the splines active is
+  allowed until the occupancy logging and the base path ablation in the
+  factorial study say so.
 * The thesis beta denominator on p. 41 has an index typo: it must be
   sum over k of (beta_k^i)^2.
 * Thesis Table 3.2 has the MNIST rows of EfficientNetKAN and Evidential
