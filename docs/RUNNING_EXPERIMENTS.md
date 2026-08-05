@@ -1,5 +1,11 @@
 # Running the experiments
 
+Two generations of experiments live in this repo. The current study is the
+matched factorial in `factorial_experiments.ipynb` plus
+`uncertainty_evaluation.ipynb`; everything below the "historical suite"
+heading describes the older EfficientNet notebooks, kept runnable as
+history.
+
 ## Environment
 
 Python 3.10 or newer. On the RTX 5070 machine (Blackwell needs the CUDA 13
@@ -21,9 +27,40 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 Run the unit tests once after installing:
 
 ```bash
-python tests/test_ds_layers.py
-python tests/test_ds_uncertainty.py
+python -m pytest tests/ -q
 ```
+
+`requirements.lock.txt` records the exact versions the results were
+produced with; use it when reproducing numbers rather than just running
+the code.
+
+## The factorial study
+
+`factorial_experiments.ipynb` drives everything through the `ekan_ds`
+package and is meant to be run top to bottom. What it enforces:
+
+* Fixed stratified splits (45000/2500/2500 on CIFAR, committed under
+  `artifacts/splits/` with hashes). Validation selects, calibration fits,
+  test is reachable only through one logged call per final run.
+* Deterministic runs. A repeated (config, seed) reproduces its prediction
+  file bit for bit; the smoke stage checks this.
+* Every run leaves `artifacts/runs/<run_id>/` with a manifest, a
+  checkpoint and per example predictions, plus a row in
+  `artifacts/runs/ledger.csv`. Reruns of the notebook load finished runs
+  instead of retraining (`run_or_load`).
+* The final campaign refuses to start until `docs/PROTOCOL.md` exists.
+  Freeze it after the pilot section, before any final run.
+
+Budget on the RTX 5070: about 7 s per CIFAR-10 epoch, about 3.5 min per
+30 epoch run. The pilot search is 56 runs, the dev seeds 18 more, the
+final campaign 45 per dataset. Plan several hours end to end.
+
+`uncertainty_evaluation.ipynb` runs after the finals exist. It reads the
+stored predictions where possible; the OOD and CIFAR-10-C sections load
+checkpoints and forward the shift data (see `docs/DATA.md` for the two
+manual downloads). It writes every evidence table under `results/`.
+
+## The historical EfficientNet suite
 
 ## What each notebook does
 
