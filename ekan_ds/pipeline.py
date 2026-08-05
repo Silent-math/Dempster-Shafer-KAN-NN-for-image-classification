@@ -224,7 +224,15 @@ def run_experiment(dataset, cell, seed, cfg, device, stage,
         manifest['params_total'] = sum(p.numel() for p in model.parameters())
         manifest['params_trainable'] = count_parameters(model)
         manifest['params_transform'] = count_parameters(model.transform)
-        manifest['prototype_init'] = init_prototype_head(model, loaders['train'], device)
+        # The prototype initialization reads from its own loader (same seed,
+        # fresh generator). Feeding it the training loader would advance that
+        # loader's generator for prototype heads only, and the whole point of
+        # paired seeds is that every cell sees identical batch order
+        init_loaders = data_mod.make_loaders(dataset, seed,
+                                             batch_size=cfg['batch_size'],
+                                             num_workers=cfg.get('num_workers', 4))
+        manifest['prototype_init'] = init_prototype_head(model, init_loaders['train'], device)
+        del init_loaders
         log = None if quiet else (lambda r: print(
             f"  {run_id} epoch {r['epoch'] + 1}/{cfg['epochs']}"
             f" train {r['train_acc']:.4f} val {r['val_acc']:.4f}"))
@@ -292,6 +300,28 @@ def _append_ledger(manifest):
     df.to_csv(LEDGER, mode='a', header=not os.path.exists(LEDGER), index=False)
 
 
+def existing_run(dataset, cell, seed, cfg, stage):
+    """Manifest of an identical completed run, or None. Lets a notebook be
+    rerun top to bottom without retraining anything already on disk."""
+    full_cfg = dict(cfg)
+    full_cfg.update(dataset=dataset, cell=cell, seed=seed, stage=stage)
+    chash = config_hash(full_cfg)
+    run_id = f'{stage}_{dataset}_{cell}_s{seed}_{chash[:8]}'
+    path = os.path.join(RUNS_DIR, run_id, 'manifest.json')
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        manifest = json.load(f)
+    return manifest if manifest.get('status') == 'complete' else None
+
+
+def run_or_load(dataset, cell, seed, cfg, device, stage, **kw):
+    manifest = existing_run(dataset, cell, seed, cfg, stage)
+    if manifest is not None:
+        return manifest
+    return run_experiment(dataset, cell, seed, cfg, device, stage, **kw)
+
+
 def load_checkpoint(run_id, device):
     """Rebuilds the model of a stored run and loads its best weights."""
     run_dir = os.path.join(RUNS_DIR, run_id)
@@ -312,9 +342,11 @@ def final_test_evaluation(run_id, device, reason):
     predictions to the run's parquet and records the access."""
     model, ckpt = load_checkpoint(run_id, device)
     cfg = ckpt['config']
-    if cfg['stage'] != 'final':
+    # 'demo' is the short profile dress rehearsal: same code path end to end,
+    # explicitly throwaway numbers. Pilot and smoke runs still cannot see test
+    if cfg['stage'] not in ('final', 'demo'):
         raise RuntimeError(f"{run_id} is a {cfg['stage']} run; test evaluation "
-                           'is reserved for final runs')
+                           'is reserved for final (or demo rehearsal) runs')
     run_dir = os.path.join(RUNS_DIR, run_id)
     preds_path = os.path.join(run_dir, 'predictions.parquet')
     existing = pd.read_parquet(preds_path)
