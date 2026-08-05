@@ -69,7 +69,13 @@ class Belief_layer(nn.Module):
     def forward(self, inputs):
         beta = torch.square(self.beta)
         beta_sum = torch.sum(beta, dim=0, keepdim=True)
-        u = torch.div(beta, beta_sum)
+        # If every beta of a prototype is exactly zero the ratio is 0/0. The
+        # limit of h along beta -> 0 uniformly is the uniform membership, so
+        # that is the defined value there. The denominator is masked before
+        # the division so the unused branch cannot poison gradients with NaN.
+        zero_row = beta_sum == 0
+        safe_sum = torch.where(zero_row, torch.ones_like(beta_sum), beta_sum)
+        u = torch.where(zero_row, torch.full_like(beta, 1.0 / self.num_class), beta / safe_sum)
         # (num_class, n_prototypes) x (batch, n_prototypes) -> (batch, n_prototypes, num_class)
         mass_prototype = torch.einsum('cp,b...p->b...pc', u, inputs)
         return mass_prototype
@@ -136,7 +142,20 @@ class DempsterNormalize_layer(nn.Module):
         return mass_combine_normalize
 
 
-def combine_masses_closed_form(mass_with_omega, return_conflict=False):
+def log1mexp(x):
+    """log(1 - exp(x)) for x <= 0, with the standard two branch split.
+
+    Below log(1/2) the direct log1p(-exp(x)) is accurate; near zero the
+    expm1 form is. At x = 0 the result is -inf, which is the correct limit.
+    """
+    log_half = -0.6931471805599453
+    lower = torch.log1p(-torch.exp(torch.clamp(x, max=log_half)))
+    upper = torch.log(-torch.expm1(torch.clamp(x, min=log_half)))
+    return torch.where(x < log_half, lower, upper)
+
+
+def combine_masses_closed_form(mass_with_omega, return_conflict=False,
+                               on_total_conflict='raise'):
     """Combines the per prototype mass functions in one vectorized pass.
 
     mass_with_omega has shape (..., n_prototypes, num_class + 1), last column
@@ -146,47 +165,92 @@ def combine_masses_closed_form(mass_with_omega, return_conflict=False):
         mu(Omega)   = prod_i m_i(Omega)
         mu({w_j})   = prod_i (m_i({w_j}) + m_i(Omega)) - mu(Omega)
 
-    computed here in the log domain and in double precision, since with
-    hundreds of prototypes the products underflow float32 (typical trained
-    values reach 1e-22). The normalized result equals Dempster_layer followed
-    by DempsterNormalize_layer (checked by the unit tests) at a fraction of
-    the cost: the iterative layer launches one combination step per prototype
-    while this is a single reduction.
+    Everything runs in the log domain and in double precision: with hundreds
+    of prototypes the products underflow float32 (trained values reach 1e-22
+    and far below). Writing a_j = sum_i log(m_ij + o_i) and b = sum_i log o_i,
+    the singleton term is a_j + log1mexp(b - a_j), which never leaves the log
+    domain, and the result is normalized with logsumexp before the single
+    final exponential. a_j >= b always holds, and a_j == b (a class no
+    prototype supports at all) gives an exact zero mass. Zero Omega masses
+    are representable too, but their gradient is undefined; inside
+    Dempster_Shafer_module o_i > 0 always holds because the support is
+    sigmoid bounded below one.
 
-    With return_conflict=True it also returns Shafer's weight of conflict
-    log(1 / (1 - kappa)) per sample, where kappa is the mass the unnormalized
-    rule assigns to the empty set. The iterative implementation discards this
-    quantity at every renormalization step, yet it is an uncertainty signal
-    in its own right: it separates "the prototypes disagree" from "no
+    Under Dempster's rule total conflict (every product zero) has no defined
+    normalization. on_total_conflict='raise' fails loudly, 'nan' returns NaN
+    for the affected rows. Nothing is clamped into a plausible looking value.
+
+    With return_conflict=True also returns Shafer's weight of conflict
+    -log(1 - kappa) per sample, where kappa is the mass the unnormalized rule
+    puts on the empty set. It separates "the prototypes disagree" from "no
     prototype speaks", which the ignorance mass alone cannot.
     """
+    if on_total_conflict not in ('raise', 'nan'):
+        raise ValueError(f'unknown on_total_conflict {on_total_conflict!r}')
     dtype = mass_with_omega.dtype
     masses = mass_with_omega.double()
-    tiny = torch.finfo(torch.float64).tiny
     singletons = masses[..., :-1]
     omega = masses[..., -1:]
-    log_s_plus_o = torch.log((singletons + omega).clamp_min(tiny)).sum(dim=-2)
-    log_o = torch.log(omega.clamp_min(tiny)).sum(dim=-2)
-    # mu_j = exp(log_s_plus_o) - exp(log_o), factored to avoid cancellation
-    mu_singletons = torch.exp(log_o) * torch.expm1(log_s_plus_o - log_o)
-    mu = torch.cat([mu_singletons, torch.exp(log_o)], dim=-1)
-    total = mu.sum(dim=-1, keepdim=True).clamp_min(tiny)
-    normalized = (mu / total).to(dtype)
+    a = torch.log(singletons + omega).sum(dim=-2)     # log prod (m_ij + o_i)
+    b = torch.log(omega).sum(dim=-2)                  # log prod o_i
+    diff = b - a
+    # a == b means zero singleton mass; a == -inf makes diff NaN. Both cases
+    # get an exact -inf through the mask, and the masked diff keeps the
+    # untaken log1mexp branch finite so it cannot leak NaN into gradients.
+    degenerate = (diff == 0) | torch.isnan(diff)
+    diff_safe = torch.where(degenerate, torch.full_like(diff, -1.0), diff)
+    neg_inf = torch.full_like(a, float('-inf'))
+    log_mu_singletons = torch.where(degenerate, neg_inf, a + log1mexp(diff_safe))
+    log_mu = torch.cat([log_mu_singletons, b], dim=-1)
+    log_total = torch.logsumexp(log_mu, dim=-1, keepdim=True)
+    total_conflict = torch.isneginf(log_total)
+    if total_conflict.any():
+        if on_total_conflict == 'raise':
+            raise ValueError(
+                'total conflict: the combined mass is zero on every focal set '
+                'and Dempster normalization is undefined')
+        log_total = torch.where(total_conflict, torch.full_like(log_total, float('nan')),
+                                log_total)
+    normalized = torch.exp(log_mu - log_total).to(dtype)
     if return_conflict:
-        conflict_weight = (-torch.log(total.squeeze(-1))).to(dtype)
+        # The inputs are normalized mass functions, so the unnormalized
+        # combined mass on nonempty sets is exactly 1 - kappa and the weight
+        # is nonnegative; the clamp only removes rounding noise around zero
+        conflict_weight = (-log_total.squeeze(-1)).clamp_min(0).to(dtype)
         return normalized, conflict_weight
     return normalized
+
+
+def validate_masses(masses, n_classes=None):
+    """Checks that a tensor is a batch of valid singleton + Omega masses.
+
+    Raises ValueError on wrong shape, non finite values, negative masses or
+    rows that do not sum to one. Meant for public boundaries and tests, not
+    for the inner training loop.
+    """
+    if masses.dim() < 1 or masses.shape[-1] < 2:
+        raise ValueError(f'expected shape (..., K + 1) with K >= 1, got {tuple(masses.shape)}')
+    if n_classes is not None and masses.shape[-1] != n_classes + 1:
+        raise ValueError(f'expected {n_classes + 1} columns, got {masses.shape[-1]}')
+    if not torch.isfinite(masses).all():
+        raise ValueError('masses contain NaN or infinite values')
+    if (masses < 0).any():
+        raise ValueError('masses contain negative values')
+    sums = masses.sum(dim=-1)
+    if not torch.allclose(sums, torch.ones_like(sums), atol=1e-4):
+        raise ValueError('mass rows do not sum to one')
 
 
 class Dempster_Shafer_module(nn.Module):
     """Full evidential module: features -> masses over classes + Omega.
 
-    combination='iterative' reproduces the original layer stack step by step;
-    'closed_form' computes the same normalized masses in one log domain pass
-    (much faster for hundreds of prototypes). Both share the same parameters,
-    so checkpoints load into either.
+    combination='closed_form' (the default, used by every core model)
+    computes the normalized masses in one stable log domain pass;
+    'iterative' reproduces the original layer stack step by step and is kept
+    as a cross check. Both share the same parameters, so checkpoints load
+    into either, and the unit tests verify they agree on their shared domain.
     """
-    def __init__(self, n_feature_maps, n_classes, n_prototypes, combination='iterative'):
+    def __init__(self, n_feature_maps, n_classes, n_prototypes, combination='closed_form'):
         super(Dempster_Shafer_module, self).__init__()
         self.n_prototypes = n_prototypes
         self.n_classes = n_classes
@@ -231,6 +295,8 @@ class DM(nn.Module):
     """
     def __init__(self, num_class, nu=0.9):
         super(DM, self).__init__()
+        if not 0.0 <= nu <= 1.0:
+            raise ValueError(f'nu must lie in [0, 1], got {nu}')
         self.nu = nu
         self.num_class = num_class
 

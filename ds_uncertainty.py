@@ -71,6 +71,33 @@ def nonspecificity(masses):
     return masses[..., -1] * math.log2(num_classes(masses))
 
 
+def weight_to_kappa(conflict_weight):
+    """Raw conflict kappa from Shafer's weight of conflict -log(1 - kappa)."""
+    return -torch.expm1(-conflict_weight)
+
+
+def set_belief(masses, subset):
+    """Bel(A) for an arbitrary subset given as a boolean mask over classes.
+
+    With singleton + Omega focal sets, Bel(A) is the singleton mass inside A,
+    plus m(Omega) only when A is the whole frame. Bel(empty) = 0.
+    """
+    mask = subset.bool()
+    inside = (masses[..., :-1] * mask.to(masses.dtype)).sum(dim=-1)
+    return inside + masses[..., -1] * mask.all(dim=-1).to(masses.dtype)
+
+
+def set_plausibility(masses, subset):
+    """Pl(A) for an arbitrary subset given as a boolean mask over classes.
+
+    Every nonempty A intersects Omega, so Pl(A) adds m(Omega) whenever A has
+    at least one class. Pl(empty) = 0.
+    """
+    mask = subset.bool()
+    inside = (masses[..., :-1] * mask.to(masses.dtype)).sum(dim=-1)
+    return inside + masses[..., -1] * mask.any(dim=-1).to(masses.dtype)
+
+
 # ---------------------------------------------------------------------------
 # Imprecision discounts
 # ---------------------------------------------------------------------------
@@ -90,7 +117,10 @@ def imprecision_discount(kind, n_classes):
     if kind == 'u80':
         return (2.2 / k - 1.2 / k ** 2)
     if isinstance(kind, tuple) and kind[0] == 'geometric':
-        return torch.pow(torch.tensor(float(kind[1]), dtype=torch.float64), k - 1)
+        g = float(kind[1])
+        if not 0.0 < g <= 1.0:
+            raise ValueError(f'geometric discount needs g in (0, 1], got {g}')
+        return torch.pow(torch.tensor(g, dtype=torch.float64), k - 1)
     raise ValueError(f'unknown discount {kind!r}')
 
 

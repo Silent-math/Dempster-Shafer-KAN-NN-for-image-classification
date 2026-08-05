@@ -186,7 +186,8 @@ def test_closed_form_is_differentiable():
 
 
 def test_module_closed_form_matches_iterative_module():
-    module = Dempster_Shafer_module(n_feature_maps=FEATURES, n_classes=CLASSES, n_prototypes=PROTOTYPES)
+    module = Dempster_Shafer_module(n_feature_maps=FEATURES, n_classes=CLASSES,
+                                    n_prototypes=PROTOTYPES, combination='iterative')
     fast = Dempster_Shafer_module(n_feature_maps=FEATURES, n_classes=CLASSES,
                                   n_prototypes=PROTOTYPES, combination='closed_form')
     fast.load_state_dict(module.state_dict())
@@ -208,12 +209,22 @@ def test_full_module_outputs_valid_masses():
 
 
 def test_full_module_backward():
+    # The old version differentiated mass.sum(), which is 1 by construction.
+    # A useful gradient test needs a loss that actually depends on which class
+    # gets the mass, so this uses the NLL of the DM utilities.
     module = Dempster_Shafer_module(n_feature_maps=FEATURES, n_classes=CLASSES, n_prototypes=PROTOTYPES)
+    dm = DM(num_class=CLASSES, nu=0.9)
     x = torch.randn(BATCH, FEATURES, requires_grad=True)
-    mass = module(x)
-    mass.sum().backward()
+    labels = torch.randint(0, CLASSES, (BATCH,))
+    utility = dm(module(x))
+    utility = utility / utility.sum(dim=-1, keepdim=True)
+    loss = torch.nn.functional.nll_loss(torch.log(utility.clamp_min(1e-12)), labels)
+    loss.backward()
     assert x.grad is not None
     assert torch.all(torch.isfinite(x.grad))
+    assert x.grad.abs().sum() > 0
+    for p in module.parameters():
+        assert p.grad is None or torch.all(torch.isfinite(p.grad))
 
 
 def test_dm_layer_adds_discounted_ignorance():
