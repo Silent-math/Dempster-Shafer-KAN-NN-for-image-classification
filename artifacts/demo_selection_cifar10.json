@@ -1,0 +1,155 @@
+{
+ "MS": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.002,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7208,
+  "run_id": "demo_cifar10_MS_s100_00a6fa75"
+ },
+ "KS": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.002,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7408,
+  "run_id": "demo_cifar10_KS_s100_55aaf830"
+ },
+ "MD": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.001,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7012,
+  "run_id": "demo_cifar10_MD_s100_c46219b7"
+ },
+ "KD": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.001,
+   "n_prototypes": 20,
+   "ds_objective": "nll"
+  },
+  "val_acc": 0.704,
+  "run_id": "demo_cifar10_KD_s100_24ee03ba"
+ },
+ "MR": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.001,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7236,
+  "run_id": "demo_cifar10_MR_s100_c6e359a6"
+ },
+ "KR": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.002,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7312,
+  "run_id": "demo_cifar10_KR_s100_1e2f87f6"
+ },
+ "BS": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.002,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7372,
+  "run_id": "demo_cifar10_BS_s100_aecdc54e"
+ },
+ "BD": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.001,
+   "n_prototypes": 20,
+   "ds_objective": "nll"
+  },
+  "val_acc": 0.7068,
+  "run_id": "demo_cifar10_BD_s100_5d4d55f0"
+ },
+ "LIN": {
+  "cfg": {
+   "weight_decay": 0.0001,
+   "grad_clip": 1.0,
+   "batch_size": 128,
+   "epochs": 8,
+   "mlp_width": 512,
+   "nu": 0.9,
+   "kan_layernorm": true,
+   "num_workers": 4,
+   "lr": 0.002,
+   "n_prototypes": 20,
+   "ds_objective": "mse"
+  },
+  "val_acc": 0.7164,
+  "run_id": "demo_cifar10_LIN_s100_d161bc62"
+ }
+}
