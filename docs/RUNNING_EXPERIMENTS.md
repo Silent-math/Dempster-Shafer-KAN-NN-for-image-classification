@@ -179,5 +179,4 @@ Go through this list before copying any number into the paper:
     actually being used (the device print in the first cell).
 
 After the checks, commit the `results/` CSVs and figures you want to keep
-(they are gitignored by default, use `git add -f`), and update the tables in
-`paper/main.tex`.
+(they are gitignored by default, use `git add -f`).
