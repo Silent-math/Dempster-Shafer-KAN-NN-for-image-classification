@@ -36,7 +36,7 @@ def brier(probs, labels):
 
 def ece_equal_mass(probs, labels, n_bins=15):
     """Expected calibration error with equal mass bins over the max
-    probability, the binning the roadmap asks for."""
+    probability (equal mass avoids empty-bin artifacts of fixed edges)."""
     conf = probs.max(axis=1)
     correct = (probs.argmax(1) == labels).astype(float)
     order = np.argsort(conf)

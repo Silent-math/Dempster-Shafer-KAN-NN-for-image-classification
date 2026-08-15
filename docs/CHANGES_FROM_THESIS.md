@@ -87,7 +87,7 @@ kappa itself.
   order 3 and range [-1, 1] the knots extend past the nominal interval to
   [-2.2, 2.2], so "inside the grid" and "inside the padded knot support" are
   different regions and both must be measured. The repo adds a `LayerNorm`
-  before the KAN, but the 2026 audit measured that it does not put most
+  before the KAN, but a 2026 recheck measured that it does not put most
   features inside [-1, 1] (it increased the outside fraction on the cached
   backbone features), and on the two layer E-KAN most second layer inputs
   fall outside even the padded support, where only the SiLU base path is

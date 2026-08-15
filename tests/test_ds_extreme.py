@@ -1,8 +1,8 @@
 """Edge case and numerical tests for the Dempster combination.
 
-These are the regimes where the audit found the old closed form returning
-all-zero or NaN masses: many prototypes, supports close to one, exact
-vacuity, exact conflict. Run from the repository root with either
+These are the regimes where the old closed form returned all-zero or NaN
+masses: many prototypes, supports close to one, exact vacuity, exact
+conflict. Run from the repository root with either
     python tests/test_ds_extreme.py
     python -m pytest tests/
 """
@@ -88,7 +88,7 @@ def test_log1mexp_branches():
 
 
 def test_support_and_prototype_grid():
-    # The audit failures were (500, 0.9), (1000, 0.9) and (200, 0.999).
+    # The old implementation failed at (500, 0.9), (1000, 0.9) and (200, 0.999).
     # The whole grid must return finite, nonnegative, normalized masses.
     for n_proto, support in itertools.product(PROTO_COUNTS, SUPPORTS):
         masses = uniform_support_masses(n_proto, support)

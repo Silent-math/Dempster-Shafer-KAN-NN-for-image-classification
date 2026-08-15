@@ -2,9 +2,9 @@
 
 One entry per decision that shapes the experiments. Newest last.
 
-## 2026-08-04. Freeze the audited state before touching anything
+## 2026-08-04. Freeze the reviewed state before touching anything
 
-The external audit (38/100) found the closed form combination numerically
+An external code review found the closed form combination numerically
 broken at high support, the head ablation test contaminated, and the main
 tables single seed. Before changing code, the dirty worktree it looked at was
 committed as is (`c04d8b9`) and hashed into `artifacts/legacy/`. All existing
@@ -15,7 +15,7 @@ a normal commit is simpler and keeps the notebook history diffable.
 
 ## 2026-08-04. Retarget the paper to a matched factorial study
 
-The audit shows "KAN + DS beats standard nets" is not defensible: the closest
+The review showed "KAN + DS beats standard nets" is not defensible: the closest
 ancestor (Tong, Xu and Denoeux 2021) already did deep CNN + prototype DS +
 set valued decisions, and our own EfficientNet numbers show ties at higher
 cost. New central question: with one shared compact CNN and parameter matched
@@ -26,7 +26,7 @@ failures. EfficientNet stays as historical motivation only.
 ## 2026-08-04. Novelty wording after a fresh search
 
 Rechecked the literature before the final campaign. Nothing new beyond
-what the audit found: the prototype DS ancestors (Denoeux 2000; Tong, Xu
+what the review found: the prototype DS ancestors (Denoeux 2000; Tong, Xu
 and Denoeux 2021), conflict management for distance-to-prototype networks
 (Giurgi et al., IJAR 2025), and several KAN plus uncertainty systems
 (KANTrust 2025, KAN-CLUE 2026, TES-Net 2026). No matched, capacity

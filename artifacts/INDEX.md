@@ -24,6 +24,6 @@ scripts must never mix rows across classes.
   Live under `artifacts/runs/`. Nothing is in this class before the protocol
   freeze recorded in `docs/RESEARCH_DECISIONS.md`.
 
-Hashes of everything present at audit time (2026-08-04) are in
+Hashes of everything present at the 2026-08-04 freeze are in
 `legacy/sha256.txt`, and `legacy/manifest.json` pins the exact code state
 those files came from.

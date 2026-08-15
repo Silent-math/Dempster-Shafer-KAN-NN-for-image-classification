@@ -56,9 +56,9 @@ class MLPTransform(nn.Module):
 class KANTransform(nn.Module):
     """One efficient-KAN layer 256 -> 64, optionally behind a LayerNorm.
 
-    One layer on purpose: the audit showed that in the two layer E-KAN most
-    second layer inputs fall outside the spline knots, so with a single
-    layer the spline activity question stays inspectable.
+    One layer on purpose: in the two layer E-KAN most second layer inputs
+    were measured to fall outside the spline knots, so with a single layer
+    the spline activity question stays inspectable.
     """
 
     def __init__(self, layernorm=True):
