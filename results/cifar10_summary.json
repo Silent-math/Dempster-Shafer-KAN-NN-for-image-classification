@@ -1,0 +1,16 @@
+{
+  "dataset": "cifar10",
+  "seeds": [
+    42
+  ],
+  "smoke_test": false,
+  "accuracy": {
+    "MLP": "0.4394",
+    "CNN": "0.7127",
+    "MLPKAN": "0.4744",
+    "CNNKAN": "0.7123",
+    "EfficientNetKAN": "0.9160",
+    "EfficientNetDS": "0.8550",
+    "EKAN": "0.9135"
+  }
+}
